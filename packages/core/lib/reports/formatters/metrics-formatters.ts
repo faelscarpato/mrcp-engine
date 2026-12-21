@@ -72,6 +72,15 @@ export function formatCodeHealth(header: string, ch: any): string {
   } else {
     lines.push(`* ✅ Nenhum hotspot crítico detectado.`);
   }
+  // Micro-métricas por função só entram quando a etapa as mediu; sem elas,
+  // o relatório por arquivo permanece exatamente como antes.
+  if (
+    Array.isArray(ch.functionHotspots) ||
+    Array.isArray(ch.forgivenFunctions) ||
+    typeof ch.forgivenCount === "number"
+  ) {
+    lines.push(``, formatFunctionMicroMetrics("", ch));
+  }
   return lines.join("\n");
 }
 
@@ -123,5 +132,186 @@ export function formatImpactAnalysis(header: string, ia: any): string {
       lines.push(`* \`${f}\``);
     }
   }
+  return lines.join("\n");
+}
+
+/** Escapa texto livre para célula de tabela Markdown (pipe, crase, quebra). */
+function escapeCell(value: unknown): string {
+  if (value === null || value === undefined || value === "") return NA;
+  return String(value)
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/`/g, "\\`")
+    .replace(/\r?\n/g, " ");
+}
+
+function metricCell(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value)
+    ? value.toLocaleString()
+    : NA;
+}
+
+function firstDefined(...values: unknown[]): unknown {
+  return values.find((v) => v !== null && v !== undefined && v !== "");
+}
+
+/**
+ * Tabela de micro-métricas por função (hotspots do code-health).
+ * Aceita os nomes do contrato (`functionHotspots`) e aliases históricos,
+ * sem inventar valor: campo ausente vira "indisponível (não medido)".
+ */
+export function formatFunctionMicroMetrics(
+  header: string,
+  source: any,
+  maxRows = 20,
+): string {
+  const hotspots: any[] = Array.isArray(source)
+    ? source
+    : (source?.functionHotspots ?? []);
+  const forgiven: any[] = Array.isArray(source?.forgivenFunctions)
+    ? source.forgivenFunctions
+    : [];
+  const forgivenCount =
+    typeof source?.forgivenCount === "number"
+      ? source.forgivenCount
+      : forgiven.length > 0
+        ? forgiven.length
+        : null;
+
+  const lines = [
+    header,
+    `## 🔬 Micro-Métricas por Função (Hotspots)`,
+    ``,
+    `* **Funções perdoadas (mrcp-forgive):** ${forgivenCount === null ? NA : forgivenCount}`,
+    ``,
+  ];
+
+  if (hotspots.length === 0) {
+    lines.push(
+      `* Nenhum hotspot de função acima dos limiares (ou etapa sem dados de função).`,
+    );
+  } else {
+    lines.push(
+      `| Função | Arquivo:Linha | CCN | Cognitiva | NLOC | Tokens | Params | Nesting | Motivo |`,
+      `| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |`,
+    );
+    for (const fn of hotspots.slice(0, maxRows)) {
+      const name = firstDefined(fn.name, fn.functionName, fn.label, fn.id);
+      const file = firstDefined(fn.file, fn.filePath, fn.path);
+      const line = firstDefined(fn.line, fn.startLine, fn.functionData?.line);
+      const reasons = Array.isArray(fn.reasons)
+        ? fn.reasons.join(", ")
+        : Array.isArray(fn.violations)
+          ? fn.violations.join(", ")
+          : firstDefined(fn.reason, fn.primaryIssue);
+      lines.push(
+        `| \`${escapeCell(name)}\` | \`${escapeCell(file)}${line === undefined ? "" : `:${escapeCell(line)}`}\` | ${metricCell(firstDefined(fn.ccn, fn.cyclomaticComplexity, fn.complexity))} | ${metricCell(firstDefined(fn.cognitiveComplexity, fn.cognitive))} | ${metricCell(firstDefined(fn.nloc, fn.linesOfCode, fn.loc))} | ${metricCell(fn.tokenCount)} | ${metricCell(firstDefined(fn.parameterCount, fn.params, fn.parameters?.length))} | ${metricCell(firstDefined(fn.maxNestingDepth, fn.nesting, fn.nestingDepth))} | ${escapeCell(reasons)} |`,
+      );
+    }
+    if (hotspots.length > maxRows) {
+      lines.push(
+        ``,
+        `* … e mais ${hotspots.length - maxRows} função(ões) omitida(s) desta tabela (total: ${hotspots.length}).`,
+      );
+    }
+  }
+
+  if (forgiven.length > 0) {
+    lines.push(``, `### 🙏 Funções Perdoadas (fora da penalidade)`, ``);
+    for (const fn of forgiven.slice(0, maxRows)) {
+      const name = firstDefined(fn.name, fn.functionName, fn.label, fn.id);
+      const file = firstDefined(fn.file, fn.filePath, fn.path);
+      const line = firstDefined(fn.line, fn.startLine, fn.functionData?.line);
+      const forgivenMetrics =
+        fn.forgivenMetrics ?? fn.functionData?.forgivenMetrics;
+      const rules = Array.isArray(forgivenMetrics)
+        ? forgivenMetrics.join(", ")
+        : forgivenMetrics;
+      const reason = firstDefined(
+        fn.forgivenReason,
+        fn.functionData?.forgivenReason,
+        fn.reason,
+      );
+      lines.push(
+        `* \`${escapeCell(name)}\` em \`${escapeCell(file)}${line === undefined ? "" : `:${escapeCell(line)}`}\`${rules ? ` — métricas perdoadas: ${escapeCell(rules)}` : ""}${reason ? ` — ${escapeCell(reason)}` : ""}`,
+      );
+    }
+    if (forgiven.length > maxRows) {
+      lines.push(
+        `* … e mais ${forgiven.length - maxRows} função(ões) perdoada(s) omitida(s) (total: ${forgiven.length}).`,
+      );
+    }
+  }
+
+  return lines.join("\n");
+}
+
+/** Relatório Markdown do detector de código duplicado (clones). */
+export function formatDuplicateCode(
+  header: string,
+  report: any,
+  maxClones = 20,
+  maxOccurrences = 6,
+): string {
+  const clones: any[] = Array.isArray(report?.clones) ? report.clones : [];
+  const lines = [
+    header,
+    `## 👯 Código Duplicado (Clones)`,
+    ``,
+    `| Métrica | Valor |`,
+    `| :--- | :--- |`,
+    `| **Duplicação** | **${typeof report?.duplicationPercentage === "number" ? `${report.duplicationPercentage}%` : NA}** |`,
+    `| **Grupos de clones** | ${metricCell(report?.totalCloneGroups)} |`,
+    `| **Arquivos analisados** | ${metricCell(report?.totalFilesAnalyzed)} |`,
+    `| **Tokens duplicados / total** | ${metricCell(report?.duplicatedTokens)} / ${metricCell(report?.totalTokens)} |`,
+    ``,
+  ];
+
+  if (clones.length === 0) {
+    lines.push(
+      report?.totalCloneGroups === 0
+        ? `* ✅ Nenhum bloco duplicado acima dos limiares foi encontrado.`
+        : `* ${NA} — nenhum clone foi reportado pela etapa.`,
+    );
+  } else {
+    lines.push(
+      `| Clone | Linhas | Tokens | Ocorrências | Impacto | Sugestão |`,
+      `| :--- | ---: | ---: | :--- | ---: | :--- |`,
+    );
+    for (const clone of clones.slice(0, maxClones)) {
+      const occurrences: any[] = Array.isArray(clone.occurrences)
+        ? clone.occurrences
+        : [];
+      const shown = occurrences
+        .slice(0, maxOccurrences)
+        .map(
+          (o) =>
+            `\`${escapeCell(o.file)}:${escapeCell(o.startLine)}-${escapeCell(o.endLine)}\``,
+        )
+        .join("<br>");
+      const extra =
+        occurrences.length > maxOccurrences
+          ? `<br>… +${occurrences.length - maxOccurrences} ocorrência(s)`
+          : "";
+      lines.push(
+        `| \`${escapeCell(clone.id)}\` | ${metricCell(clone.linesCount)} | ${metricCell(clone.tokenCount)} | ${shown || NA}${extra} | ${metricCell(clone.impact)} | ${escapeCell(clone.suggestion)} |`,
+      );
+    }
+    if (clones.length > maxClones) {
+      lines.push(
+        ``,
+        `* … e mais ${clones.length - maxClones} grupo(s) de clones omitido(s) desta tabela (total reportado: ${clones.length}).`,
+      );
+    }
+  }
+
+  const limitations: string[] = Array.isArray(report?.limitations)
+    ? report.limitations
+    : [];
+  if (limitations.length > 0) {
+    lines.push(``, `**Limitações:**`, ``);
+    for (const lim of limitations) lines.push(`* ⚠️ ${escapeCell(lim)}`);
+  }
+
   return lines.join("\n");
 }
