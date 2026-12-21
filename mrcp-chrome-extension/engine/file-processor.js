@@ -109,7 +109,7 @@ export function processSingleCodeFile(ctx) {
     ext,
     isTest,
     testFileMap,
-    combinedTestContent
+    combinedTestContent,
   );
 
   for (const sym of symbols) {
@@ -173,9 +173,9 @@ export function processSingleCodeFile(ctx) {
             Math.max(
               1,
               symbols.filter(
-                (s) => s.kind === "function" || s.kind === "method"
-              ).length
-            )
+                (s) => s.kind === "function" || s.kind === "method",
+              ).length,
+            ),
         )
       : 1;
   const fileVol = fileLoc * 4.5;
@@ -186,7 +186,7 @@ export function processSingleCodeFile(ctx) {
     16.2 * Math.log(fileLoc);
   const fileNormalizedMI = Math.max(
     20,
-    Math.min(100, Math.round(rawMI * 1.5 + 10))
+    Math.min(100, Math.round(rawMI * 1.5 + 10)),
   );
 
   // 6. God Module Detection

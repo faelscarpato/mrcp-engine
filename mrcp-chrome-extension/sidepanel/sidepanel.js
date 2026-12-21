@@ -253,9 +253,11 @@ function setupEventListeners() {
   btnCloseModal.addEventListener("click", () => {
     settingsModal.classList.add("hidden");
   });
-  settingsModal.querySelector(".modal-overlay").addEventListener("click", () => {
-    settingsModal.classList.add("hidden");
-  });
+  settingsModal
+    .querySelector(".modal-overlay")
+    .addEventListener("click", () => {
+      settingsModal.classList.add("hidden");
+    });
   btnSaveSettings.addEventListener("click", async () => {
     const ghToken = ghTokenInput ? ghTokenInput.value.trim() : "";
     const glToken = glTokenInput ? glTokenInput.value.trim() : "";
@@ -276,8 +278,12 @@ function setupEventListeners() {
 }
 
 function switchTab(tabId) {
-  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-  document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
+  document
+    .querySelectorAll(".tab-btn")
+    .forEach((b) => b.classList.remove("active"));
+  document
+    .querySelectorAll(".tab-pane")
+    .forEach((p) => p.classList.remove("active"));
 
   const targetBtn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
   const targetPane = document.getElementById(`tab-${tabId}`);
@@ -316,7 +322,18 @@ async function startAnalysis(repoSlug) {
 
 // Update UI with analysis results
 function renderCockpit(res) {
-  const { summary, provenance, godModules, securityIssues, envIssues, testGaps, deadCodeItems, documents, apiRoutes, files } = res;
+  const {
+    summary,
+    provenance,
+    godModules,
+    securityIssues,
+    envIssues,
+    testGaps,
+    deadCodeItems,
+    documents,
+    apiRoutes,
+    files,
+  } = res;
 
   // Header meta
   metaRepoName.textContent = res.workspaceRoot;
@@ -338,23 +355,34 @@ function renderCockpit(res) {
 
   let gradeDesc = "Saúde excelente";
   if (summary.letterGrade === "B") gradeDesc = "Bom estado / pequenos ajustes";
-  else if (summary.letterGrade === "C") gradeDesc = "Atenção: dívida técnica moderada";
-  else if (summary.letterGrade === "D" || summary.letterGrade === "F") gradeDesc = "Crítico: alta complexidade e riscos";
+  else if (summary.letterGrade === "C")
+    gradeDesc = "Atenção: dívida técnica moderada";
+  else if (summary.letterGrade === "D" || summary.letterGrade === "F")
+    gradeDesc = "Crítico: alta complexidade e riscos";
   kpiGradeDesc.textContent = gradeDesc;
 
   // Counts
   document.getElementById("count-god").textContent = godModules.length;
-  document.getElementById("count-sec").textContent = securityIssues.length + envIssues.length;
-  document.getElementById("count-qual").textContent = testGaps.length + deadCodeItems.length;
+  document.getElementById("count-sec").textContent =
+    securityIssues.length + envIssues.length;
+  document.getElementById("count-qual").textContent =
+    testGaps.length + deadCodeItems.length;
   document.getElementById("count-docs").textContent = documents.length;
   document.getElementById("count-api").textContent = apiRoutes.length;
 
   // ROI Banner
-  document.getElementById("roi-raw-tokens").textContent = `${summary.estimatedTokensWithoutMrcp.toLocaleString()} tokens`;
-  document.getElementById("roi-mrcp-tokens").textContent = `${summary.estimatedTokensWithMrcp.toLocaleString()} tokens`;
-  const saved = Math.max(0, summary.estimatedTokensWithoutMrcp - summary.estimatedTokensWithMrcp);
-  document.getElementById("roi-savings").textContent = `~${saved.toLocaleString()} tokens (${summary.tokenSavingsPercent}%)`;
-  document.getElementById("roi-cost").textContent = `~$${((saved / 1000) * 0.003).toFixed(2)} USD`;
+  document.getElementById("roi-raw-tokens").textContent =
+    `${summary.estimatedTokensWithoutMrcp.toLocaleString()} tokens`;
+  document.getElementById("roi-mrcp-tokens").textContent =
+    `${summary.estimatedTokensWithMrcp.toLocaleString()} tokens`;
+  const saved = Math.max(
+    0,
+    summary.estimatedTokensWithoutMrcp - summary.estimatedTokensWithMrcp,
+  );
+  document.getElementById("roi-savings").textContent =
+    `~${saved.toLocaleString()} tokens (${summary.tokenSavingsPercent}%)`;
+  document.getElementById("roi-cost").textContent =
+    `~$${((saved / 1000) * 0.003).toFixed(2)} USD`;
 
   // Hotspots table
   renderHotspotsTable(files);
@@ -378,15 +406,17 @@ function renderCockpit(res) {
   buildGraphData(res);
 }
 
-
 // Inclusão aditiva v2.8.0: micro-métricas da função mais complexa do arquivo
 // (CCN · NLOC · Nesting · Params), sem remover KPI/coluna existente.
 function worstFunctionMicro(file) {
   const measured = (file.symbols || []).filter(
-    (sym) => typeof sym.nloc === "number" && typeof sym.maxNestingDepth === "number"
+    (sym) =>
+      typeof sym.nloc === "number" && typeof sym.maxNestingDepth === "number",
   );
   if (!measured.length) return null;
-  const worst = measured.reduce((a, b) => (b.complexity > a.complexity ? b : a));
+  const worst = measured.reduce((a, b) =>
+    b.complexity > a.complexity ? b : a,
+  );
   const forgiven = worst.forgivenMetrics?.length
     ? ` (perdoado: ${worst.forgivenMetrics.join(", ")})`
     : "";
@@ -400,7 +430,9 @@ function renderHotspotsTable(files) {
   const tbody = document.getElementById("tbody-hotspots");
   tbody.innerHTML = "";
 
-  const sorted = [...files].sort((a, b) => b.linesCount - a.linesCount).slice(0, 30);
+  const sorted = [...files]
+    .sort((a, b) => b.linesCount - a.linesCount)
+    .slice(0, 30);
   for (const f of sorted) {
     const tr = document.createElement("tr");
     const statusBadge = f.isGodModule
@@ -680,9 +712,7 @@ function renderGraph() {
     ctx.beginPath();
     ctx.moveTo(edge.source.x, edge.source.y);
     ctx.lineTo(edge.target.x, edge.target.y);
-    ctx.strokeStyle = isHighlight
-      ? "#38bdf8"
-      : "rgba(255, 255, 255, 0.12)";
+    ctx.strokeStyle = isHighlight ? "#38bdf8" : "rgba(255, 255, 255, 0.12)";
     ctx.lineWidth = isHighlight ? 2 : 1;
     ctx.stroke();
   }

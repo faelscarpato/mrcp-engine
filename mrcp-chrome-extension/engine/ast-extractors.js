@@ -59,7 +59,7 @@ export function extractTypedAstSymbols(
   ext,
   isTestFile = false,
   testFileMap = new Set(),
-  combinedTestContent = ""
+  combinedTestContent = "",
 ) {
   const symbols = [];
 
@@ -83,7 +83,7 @@ export function extractTypedAstSymbols(
             l &&
             !l.startsWith("//") &&
             !l.startsWith("/*") &&
-            !l.startsWith("*")
+            !l.startsWith("*"),
         );
 
       symbols.push({
@@ -177,7 +177,7 @@ export function extractTypedAstSymbols(
       const parameters = parseTypedParameters(rawParams);
       const bodyComplexity = calculateFunctionBodyComplexity(
         content,
-        funcMatch.index + funcMatch[0].length
+        funcMatch.index + funcMatch[0].length,
       );
       const metrics = computeBraceFunctionMetrics(content, {
         declarationIndex: funcMatch.index,
@@ -230,7 +230,7 @@ export function extractTypedAstSymbols(
       const parameters = parseTypedParameters(rawParams);
       const bodyComplexity = calculateFunctionBodyComplexity(
         content,
-        arrowMatch.index + arrowMatch[0].length
+        arrowMatch.index + arrowMatch[0].length,
       );
       const arrowBodyStart = arrowMatch.index + arrowMatch[0].length;
       const arrowBodyChar = content.slice(arrowBodyStart).match(/^\s*(.)/)?.[1];
@@ -292,11 +292,11 @@ export function extractTypedAstSymbols(
       while ((mMatch = methodRegex.exec(classBody)) !== null) {
         if (
           !["if", "for", "while", "switch", "catch", "constructor"].includes(
-            mMatch[1]
+            mMatch[1],
           )
         ) {
           methods.push(
-            `${mMatch[1]}(${mMatch[2].trim().replace(/\s+/g, " ")})${mMatch[3] ? ": " + mMatch[3].trim() : ""}`
+            `${mMatch[1]}(${mMatch[2].trim().replace(/\s+/g, " ")})${mMatch[3] ? ": " + mMatch[3].trim() : ""}`,
           );
         }
       }

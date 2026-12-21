@@ -139,7 +139,7 @@ export class GitHubFetcher {
     if (clean.toLowerCase().startsWith("github:")) {
       const remainder = clean.substring(7).trim();
       const shortMatch = remainder.match(
-        /^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)(?:@([a-zA-Z0-9_.-]+))?$/
+        /^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)(?:@([a-zA-Z0-9_.-]+))?$/,
       );
       if (shortMatch) {
         return {
@@ -195,15 +195,17 @@ export class GitHubFetcher {
     if (!res.ok) {
       if (res.status === 403 || res.status === 429) {
         throw new Error(
-          "Limite de requisições do GitHub atingido (Rate Limit). Configure um Personal Access Token nas configurações para 5.000 reqs/hora."
+          "Limite de requisições do GitHub atingido (Rate Limit). Configure um Personal Access Token nas configurações para 5.000 reqs/hora.",
         );
       }
       if (res.status === 404) {
         throw new Error(
-          `Repositório '${owner}/${repo}' não encontrado ou é privado (configure um token com permissão de leitura).`
+          `Repositório '${owner}/${repo}' não encontrado ou é privado (configure um token com permissão de leitura).`,
         );
       }
-      throw new Error(`Erro na API do GitHub (${res.status}): ${res.statusText}`);
+      throw new Error(
+        `Erro na API do GitHub (${res.status}): ${res.statusText}`,
+      );
     }
     return await res.json();
   }
@@ -218,15 +220,15 @@ export class GitHubFetcher {
 
       while (page <= maxPages) {
         const url = `https://gitlab.com/api/v4/projects/${encodeURIComponent(
-          projectSlug
+          projectSlug,
         )}/repository/tree?recursive=true&ref=${encodeURIComponent(
-          branch
+          branch,
         )}&per_page=100&page=${page}`;
         const res = await fetch(url, { headers: this.getHeaders("gitlab") });
         if (!res.ok) {
           if (page === 1) {
             throw new Error(
-              `Falha ao obter árvore de arquivos do GitLab (${res.status}): ${res.statusText}`
+              `Falha ao obter árvore de arquivos do GitLab (${res.status}): ${res.statusText}`,
             );
           }
           break;
@@ -248,17 +250,17 @@ export class GitHubFetcher {
     }
 
     const url = `https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(
-      branch
+      branch,
     )}?recursive=1`;
     const res = await fetch(url, { headers: this.getHeaders("github") });
     if (!res.ok) {
       if (res.status === 403 || res.status === 429) {
         throw new Error(
-          "Rate limit da API do GitHub excedido. Adicione seu GitHub Token nas opções do MRCP para limite de 5.000 reqs/hora."
+          "Rate limit da API do GitHub excedido. Adicione seu GitHub Token nas opções do MRCP para limite de 5.000 reqs/hora.",
         );
       }
       throw new Error(
-        `Falha ao obter árvore de arquivos (${res.status}): ${res.statusText}`
+        `Falha ao obter árvore de arquivos (${res.status}): ${res.statusText}`,
       );
     }
     const data = await res.json();
@@ -303,14 +305,14 @@ export class GitHubFetcher {
     branch,
     filePath,
     provider = "github",
-    fullName = ""
+    fullName = "",
   ) {
     const projectSlug = fullName || `${owner}/${repo}`;
 
     if (provider === "gitlab") {
       // 1. Fast raw fetch from GitLab
       const rawUrl = `https://gitlab.com/${projectSlug}/-/raw/${encodeURIComponent(
-        branch
+        branch,
       )}/${filePath}`;
       const headers = {};
       if (this.gitlabToken) {
@@ -327,12 +329,14 @@ export class GitHubFetcher {
 
       // 2. Fallback: GitLab API raw file
       const apiUrl = `https://gitlab.com/api/v4/projects/${encodeURIComponent(
-        projectSlug
+        projectSlug,
       )}/repository/files/${encodeURIComponent(filePath)}/raw?ref=${encodeURIComponent(
-        branch
+        branch,
       )}`;
       try {
-        const apiRes = await fetch(apiUrl, { headers: this.getHeaders("gitlab") });
+        const apiRes = await fetch(apiUrl, {
+          headers: this.getHeaders("gitlab"),
+        });
         if (apiRes.ok) {
           return await apiRes.text();
         }
@@ -345,7 +349,7 @@ export class GitHubFetcher {
     // GitHub Fetch
     // 1. Attempt fast raw fetch first (does not consume REST API quota)
     const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(
-      branch
+      branch,
     )}/${filePath}`;
     const headers = {};
     if (this.token) {
@@ -363,10 +367,12 @@ export class GitHubFetcher {
 
     // 2. Fallback: GitHub API contents
     const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}?ref=${encodeURIComponent(
-      branch
+      branch,
     )}`;
     try {
-      const apiRes = await fetch(apiUrl, { headers: this.getHeaders("github") });
+      const apiRes = await fetch(apiUrl, {
+        headers: this.getHeaders("github"),
+      });
       if (apiRes.ok) {
         const data = await apiRes.json();
         if (data.content && data.encoding === "base64") {
@@ -388,7 +394,7 @@ export class GitHubFetcher {
     concurrency = 6,
     onProgress = null,
     provider = "github",
-    fullName = ""
+    fullName = "",
   ) {
     const contentsMap = new Map();
     let completed = 0;
@@ -407,7 +413,7 @@ export class GitHubFetcher {
             branch,
             item.path,
             provider,
-            fullName
+            fullName,
           );
           contentsMap.set(item.path, text);
         } catch (err) {

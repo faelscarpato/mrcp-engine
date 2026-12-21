@@ -7,10 +7,10 @@ export function detectDuplicateModules(fileContentsMap) {
   const files = Array.from(fileContentsMap.keys());
 
   const srcAnalysisFiles = files.filter((f) =>
-    f.replace(/\\/g, "/").startsWith("src/lib/analysis/")
+    f.replace(/\\/g, "/").startsWith("src/lib/analysis/"),
   );
   const coreAnalysisFiles = files.filter((f) =>
-    f.replace(/\\/g, "/").startsWith("packages/core/lib/analysis/")
+    f.replace(/\\/g, "/").startsWith("packages/core/lib/analysis/"),
   );
 
   if (srcAnalysisFiles.length > 0 && coreAnalysisFiles.length > 0) {

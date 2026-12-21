@@ -981,7 +981,11 @@ export function detectDuplicateCode(
       valid[0].end,
     );
     let isDataTable = false;
-    for (let period = 1; period <= 16 && period < cloneValues.length; period++) {
+    for (
+      let period = 1;
+      period <= 16 && period < cloneValues.length;
+      period++
+    ) {
       let matches = 0;
       for (let i = period; i < cloneValues.length; i++) {
         if (cloneValues[i] === cloneValues[i - period]) matches++;

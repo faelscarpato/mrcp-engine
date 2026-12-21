@@ -270,7 +270,10 @@ describe("duplicate-detector", () => {
       (_, i) => `  ext${i}: "Lang${i}",`,
     ).join("\n");
     const report = detectDuplicateCode([
-      { path: "src/a.ts", content: `${BIG_BLOCK}\nconst EXT = {\n${rows}\n};\n` },
+      {
+        path: "src/a.ts",
+        content: `${BIG_BLOCK}\nconst EXT = {\n${rows}\n};\n`,
+      },
       { path: "src/b.ts", content: BIG_BLOCK_RENAMED },
     ]);
 

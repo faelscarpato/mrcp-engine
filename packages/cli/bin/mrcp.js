@@ -150,7 +150,8 @@ else if (args[0] === "duplicates" || args[0] === "duplicate-code") {
       let outArg = null;
       for (let i = 0; i < args.length; i++) {
         if (args[i] === "--out") outArg = args[i + 1] || null;
-        else if (args[i].startsWith("--out=")) outArg = args[i].slice(6) || null;
+        else if (args[i].startsWith("--out="))
+          outArg = args[i].slice(6) || null;
       }
       const json = JSON.stringify({ duplicate_code: result }, null, 2);
       const paths = [];

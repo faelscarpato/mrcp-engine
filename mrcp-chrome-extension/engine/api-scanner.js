@@ -22,7 +22,7 @@ export function extractApiRoutes(codeFiles, fileContentsMap) {
         const aliases = [];
         for (let j = i + 1; j < Math.min(lines.length, i + 8); j++) {
           const aMatch = lines[j].match(
-            /['"](\/api\/[a-zA-Z0-9_\-/]+)['"]\s*:\s*.*routeHandlers\[['"]([^'"]+)['"]\]/
+            /['"](\/api\/[a-zA-Z0-9_\-/]+)['"]\s*:\s*.*routeHandlers\[['"]([^'"]+)['"]\]/,
           );
           if (aMatch && aMatch[2] === canonical) {
             aliases.push(aMatch[1]);
@@ -71,7 +71,8 @@ export function extractApiRoutes(codeFiles, fileContentsMap) {
     // Pages router: pages/api/foo.ts -> /api/foo
     if (norm.startsWith("pages/api/") || norm.includes("/pages/api/")) {
       const sub = norm.substring(norm.indexOf("pages/api/") + 10);
-      const routePath = "/api/" + sub.replace(/\.(ts|js|tsx|jsx)$/, "").replace(/\/index$/, "");
+      const routePath =
+        "/api/" + sub.replace(/\.(ts|js|tsx|jsx)$/, "").replace(/\/index$/, "");
       if (!apiRoutes.some((r) => r.path === routePath)) {
         apiRoutes.push({
           method: "GET",
@@ -94,8 +95,20 @@ export function extractApiRoutes(codeFiles, fileContentsMap) {
         const routePath = "/api/" + sub.replace(/\/route\.(ts|js)$/, "");
         const content = fileContentsMap.get(f) || "";
         const methods = [];
-        for (const m of ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]) {
-          if (new RegExp(`export\\s+(?:async\\s+)?function\\s+${m}\\b`).test(content)) {
+        for (const m of [
+          "GET",
+          "POST",
+          "PUT",
+          "DELETE",
+          "PATCH",
+          "HEAD",
+          "OPTIONS",
+        ]) {
+          if (
+            new RegExp(`export\\s+(?:async\\s+)?function\\s+${m}\\b`).test(
+              content,
+            )
+          ) {
             methods.push(m);
           }
         }

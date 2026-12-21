@@ -1,7 +1,11 @@
 // engine/mrcp-engine.js - Central Analysis Orchestrator for Chrome Extension
 
 import { pathUtils } from "./path-utils.js";
-import { CODE_EXTENSIONS, DOC_EXTENSIONS, SECRET_RULES } from "./ast-helpers.js";
+import {
+  CODE_EXTENSIONS,
+  DOC_EXTENSIONS,
+  SECRET_RULES,
+} from "./ast-helpers.js";
 import { GitHubFetcher } from "./github-fetcher.js";
 import { processSingleCodeFile } from "./file-processor.js";
 import { extractApiRoutes } from "./api-scanner.js";
@@ -39,34 +43,34 @@ export class MrcpEngine {
     const parsed = this.fetcher.parseRepoUrl(repoInput);
     if (!parsed) {
       throw new Error(
-        `Formato inválido para repositório: '${repoInput}'. Use 'owner/repo', URL do GitHub ('https://github.com/owner/repo') ou GitLab ('https://gitlab.com/group/repo').`
+        `Formato inválido para repositório: '${repoInput}'. Use 'owner/repo', URL do GitHub ('https://github.com/owner/repo') ou GitLab ('https://gitlab.com/group/repo').`,
       );
     }
 
     const { owner, repo, provider, fullName, branch: parsedBranch } = parsed;
     onProgress?.(
       5,
-      `Conectando ao repositório [${provider.toUpperCase()}] ${fullName}...`
+      `Conectando ao repositório [${provider.toUpperCase()}] ${fullName}...`,
     );
 
     const repoInfo = await this.fetcher.getRepoInfo(
       owner,
       repo,
       provider,
-      fullName
+      fullName,
     );
     const branch = parsedBranch || repoInfo.default_branch || "main";
 
     onProgress?.(
       15,
-      `Escaneando árvore de arquivos [${provider}] na branch [${branch}]...`
+      `Escaneando árvore de arquivos [${provider}] na branch [${branch}]...`,
     );
     const treeItems = await this.fetcher.getTree(
       owner,
       repo,
       branch,
       provider,
-      fullName
+      fullName,
     );
 
     const { codeFiles, docFiles, envFiles, allFilePaths } =
@@ -74,7 +78,7 @@ export class MrcpEngine {
 
     if (codeFiles.length === 0 && docFiles.length === 0) {
       throw new Error(
-        `Nenhum arquivo de código ou documentação suportado encontrado no repositório ${fullName}.`
+        `Nenhum arquivo de código ou documentação suportado encontrado no repositório ${fullName}.`,
       );
     }
 
@@ -103,7 +107,7 @@ export class MrcpEngine {
 
     onProgress?.(
       25,
-      `Baixando ${filesToDownload.length} arquivos essenciais para análise AST...`
+      `Baixando ${filesToDownload.length} arquivos essenciais para análise AST...`,
     );
 
     const fileContentsMap = await this.fetcher.fetchBatchFiles(
@@ -118,7 +122,7 @@ export class MrcpEngine {
         onProgress?.(pct, `Baixando [${done}/${total}]: ${fileName}`);
       },
       provider,
-      fullName
+      fullName,
     );
 
     // Run in-memory analysis over downloaded contents
@@ -135,14 +139,18 @@ export class MrcpEngine {
     });
   }
 
-  async analyzeInMemoryFiles(workspaceName, fileContentsMap, onProgress = null) {
+  async analyzeInMemoryFiles(
+    workspaceName,
+    fileContentsMap,
+    onProgress = null,
+  ) {
     const startTime = Date.now();
     const allFilePaths = Array.from(fileContentsMap.keys());
     const codeFiles = allFilePaths.filter((f) =>
-      CODE_EXTENSIONS.has(pathUtils.extname(f).toLowerCase())
+      CODE_EXTENSIONS.has(pathUtils.extname(f).toLowerCase()),
     );
     const docFiles = allFilePaths.filter((f) =>
-      DOC_EXTENSIONS.has(pathUtils.extname(f).toLowerCase())
+      DOC_EXTENSIONS.has(pathUtils.extname(f).toLowerCase()),
     );
 
     return this.analyzeCore({
@@ -227,7 +235,7 @@ export class MrcpEngine {
       const percent = Math.round(65 + (i / Math.max(1, codeFiles.length)) * 20);
       onProgress?.(
         percent,
-        `Analisando AST de ${pathUtils.basename(relPath)} (${i + 1}/${codeFiles.length})...`
+        `Analisando AST de ${pathUtils.basename(relPath)} (${i + 1}/${codeFiles.length})...`,
       );
 
       const processed = processSingleCodeFile({
@@ -270,7 +278,7 @@ export class MrcpEngine {
     const deadCodeItems = detectDeadCode(
       allExportedSymbols,
       allImportedSymbolNames,
-      fileContentsMap
+      fileContentsMap,
     );
     const testGaps = detectTestGaps(analyzedFiles);
 
@@ -279,7 +287,7 @@ export class MrcpEngine {
     const totalFiles = analyzedFiles.length;
     const totalSymbols = analyzedFiles.reduce(
       (acc, f) => acc + f.symbols.length,
-      0
+      0,
     );
     const avgComplexity =
       totalFunctionCount > 0
@@ -293,8 +301,8 @@ export class MrcpEngine {
     healthScore -= Math.min(
       20,
       securityIssues.filter(
-        (s) => s.severity === "critical" || s.severity === "high"
-      ).length * 8
+        (s) => s.severity === "critical" || s.severity === "high",
+      ).length * 8,
     );
     healthScore -= Math.min(10, godModules.length * 2);
     healthScore -= Math.min(10, dependencyCycles.length * 4);
@@ -311,7 +319,7 @@ export class MrcpEngine {
       docItems.length > 0
         ? Math.round(
             docItems.reduce((acc, d) => acc + d.qualityScore, 0) /
-              docItems.length
+              docItems.length,
           )
         : 100;
 
@@ -323,8 +331,8 @@ export class MrcpEngine {
             98,
             Math.max(
               75,
-              Math.round(((rawTokens - mrcpTokens) / rawTokens) * 100)
-            )
+              Math.round(((rawTokens - mrcpTokens) / rawTokens) * 100),
+            ),
           )
         : 95;
 
@@ -359,7 +367,10 @@ export class MrcpEngine {
         letterGrade,
         maintainabilityIndex,
         totalFiles,
-        totalLinesOfCode: analyzedFiles.reduce((acc, f) => acc + f.linesCount, 0),
+        totalLinesOfCode: analyzedFiles.reduce(
+          (acc, f) => acc + f.linesCount,
+          0,
+        ),
         totalSymbols,
         avgComplexity,
         godModulesCount: godModules.length,

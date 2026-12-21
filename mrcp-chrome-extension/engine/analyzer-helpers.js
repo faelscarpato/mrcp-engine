@@ -54,7 +54,7 @@ export function processDocumentFiles(docFiles, fileContentsMap) {
 export function detectDeadCode(
   allExportedSymbols,
   allImportedSymbolNames,
-  fileContentsMap
+  fileContentsMap,
 ) {
   const deadCodeItems = [];
 

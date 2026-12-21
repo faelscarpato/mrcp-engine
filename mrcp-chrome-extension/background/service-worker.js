@@ -6,7 +6,7 @@ function setupSidePanel() {
     chrome.sidePanel
       .setPanelBehavior({ openPanelOnActionClick: true })
       .catch((error) =>
-        console.warn("[MRCP-Engine] Nota: setPanelBehavior:", error)
+        console.warn("[MRCP-Engine] Nota: setPanelBehavior:", error),
       );
   }
 }

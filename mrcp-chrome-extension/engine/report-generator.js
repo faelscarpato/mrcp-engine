@@ -68,7 +68,7 @@ ${
       duplicateModules
         .map(
           (d) =>
-            `* **Principal:** \`${d.primary}\` | **Espelho:** \`${d.duplicate}\` (Equivalente: ${d.contentEquivalent}, Risco: ${d.risk.toUpperCase()})`
+            `* **Principal:** \`${d.primary}\` | **Espelho:** \`${d.duplicate}\` (Equivalente: ${d.contentEquivalent}, Risco: ${d.risk.toUpperCase()})`,
         )
         .join("\n")
     : ""
@@ -103,7 +103,7 @@ ${
     : deadCodeItems
         .map(
           (d) =>
-            `* **Código Morto**: Símbolo \`${d.symbolName}\` (${d.kind}) em \`${d.file}:${d.line}\` - ${d.reason || "Sem referência"}.`
+            `* **Código Morto**: Símbolo \`${d.symbolName}\` (${d.kind}) em \`${d.file}:${d.line}\` - ${d.reason || "Sem referência"}.`,
         )
         .join("\n")
 }
@@ -114,7 +114,7 @@ ${
     : testGaps
         .map(
           (g) =>
-            `* **Gap de Teste**: Função \`${g.functionName}()\` (Complexidade: ${g.complexity}) em \`${g.file}:${g.line}\` sem teste unitário correspondente.`
+            `* **Gap de Teste**: Função \`${g.functionName}()\` (Complexidade: ${g.complexity}) em \`${g.file}:${g.line}\` sem teste unitário correspondente.`,
         )
         .join("\n")
 }

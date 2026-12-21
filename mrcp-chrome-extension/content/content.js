@@ -6,7 +6,7 @@
 
     // 1. GitLab detection
     const glMatch = url.match(
-      /^https?:\/\/(?:www\.)?gitlab\.com\/([a-zA-Z0-9_\-./]+?)(?:\/-\/(?:tree|blob)\/([^/?#]+)|\/?$)/i
+      /^https?:\/\/(?:www\.)?gitlab\.com\/([a-zA-Z0-9_\-./]+?)(?:\/-\/(?:tree|blob)\/([^/?#]+)|\/?$)/i,
     );
     if (glMatch) {
       let fullPath = glMatch[1].replace(/^\/+|\/+$/g, "");
@@ -36,7 +36,7 @@
 
     // 2. GitHub detection
     const ghMatch = url.match(
-      /^https?:\/\/(?:www\.)?github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)/i
+      /^https?:\/\/(?:www\.)?github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)/i,
     );
     if (ghMatch) {
       const owner = ghMatch[1];
@@ -156,7 +156,7 @@
           setTimeout(() => {
             btn.innerHTML = `<span style="margin-right: 5px;">⚡</span><span>MRCP Cockpit</span> <span style="font-size: 10px; opacity: 0.85; margin-left: 4px;">${providerIcon}</span>`;
           }, 1500);
-        }
+        },
       );
     });
 

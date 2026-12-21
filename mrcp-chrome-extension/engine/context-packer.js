@@ -13,7 +13,7 @@ export function packWorkspaceContextForAi(result) {
 
   const savingsTokens = Math.max(
     0,
-    summary.estimatedTokensWithoutMrcp - summary.estimatedTokensWithMrcp
+    summary.estimatedTokensWithoutMrcp - summary.estimatedTokensWithMrcp,
   );
   const estimatedCostSaved = ((savingsTokens / 1000) * 0.003).toFixed(2);
 
