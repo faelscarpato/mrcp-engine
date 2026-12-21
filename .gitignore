@@ -17,7 +17,7 @@ apps/vscode/out/
 apps/vscode/.vscode-test/
 
 # Generated diagnostics and reports
-reports/
+/reports/
 mrcp-analysis.json
 .mrcp/
 
