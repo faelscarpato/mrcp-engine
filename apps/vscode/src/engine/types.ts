@@ -12,6 +12,10 @@ export interface MrcpComplexityDetails {
   limitation?: string;
 }
 
+/** Métricas que uma diretiva de supressão pode perdoar (contrato V2). */
+export type MrcpForgivenMetric =
+  "ccn" | "nloc" | "nesting" | "params" | "cognitive" | "all";
+
 export interface MrcpSymbol {
   name: string;
   kind:
@@ -32,6 +36,16 @@ export interface MrcpSymbol {
   generics?: string;
   parameters?: MrcpSymbolParameter[];
   returnType?: string;
+  /** Micro-métricas intra-função (Fase 5, estilo Lizard); ausentes quando o
+   *  extrator da linguagem não mede o corpo (ex.: símbolos enterprise). */
+  nloc?: number;
+  tokenCount?: number;
+  parameterCount?: number;
+  maxNestingDepth?: number;
+  cognitiveComplexity?: number;
+  /** Supressão inline `// mrcp-forgive[regras]` ou `// #lizard forgives`. */
+  forgivenMetrics?: MrcpForgivenMetric[];
+  forgivenReason?: string;
   properties?: string[]; // For interfaces, type aliases, and enums
   methods?: string[]; // For classes
   hasTests: boolean;

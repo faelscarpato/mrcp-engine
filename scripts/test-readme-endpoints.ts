@@ -28,6 +28,20 @@ const endpoints = [
   { method: "GET", path: `/api/dead-code-pruner?repo=${REPO}` },
   { method: "GET", path: `/api/sql-orm-contract?repo=${REPO}` },
   { method: "GET", path: `/api/code-health?repo=${REPO}` },
+  { method: "GET", path: `/api/duplicate-code?repo=${REPO}` },
+  {
+    method: "GET",
+    path: `/api/duplicate-code?repo=${REPO}&format=markdown`,
+  },
+  {
+    method: "POST",
+    path: "/api/duplicate-code",
+    body: {
+      repo: process.cwd().replace(/\\/g, "/"),
+      minTokens: 70,
+      minLines: 6,
+    },
+  },
   { method: "GET", path: `/api/env-validator?repo=${REPO}` },
   {
     method: "POST",

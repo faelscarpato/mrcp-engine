@@ -143,8 +143,10 @@ export function linear(x: number): number {
       new Set(),
     );
     expect(symbols[0].complexity).toBe(1);
-    expect(symbols[0].complexityDetails.confidence).toBe("high");
-    expect(symbols[0].complexityDetails.analysisMethod).toBe("ast-walker");
+    // Motor local do VS Code é lexer/regex-scanner sobre o corpo real:
+    // o rótulo honesto é medium/regex-scanner (antes dizia ast-walker/high).
+    expect(symbols[0].complexityDetails.confidence).toBe("medium");
+    expect(symbols[0].complexityDetails.analysisMethod).toBe("regex-scanner");
   });
 
   // Test 6: Complexidade de função com if, loop e operadores lógicos

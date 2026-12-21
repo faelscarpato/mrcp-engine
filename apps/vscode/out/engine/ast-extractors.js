@@ -41,6 +41,27 @@ const path = __importStar(require("path"));
 __exportStar(require("./ast-helpers"), exports);
 const ast_helpers_1 = require("./ast-helpers");
 const ast_enterprise_1 = require("./ast-enterprise");
+const function_micro_metrics_1 = require("./function-micro-metrics");
+const MICRO_METRICS_LIMITATION = "Micro-métricas do corpo real via lexer local (regex-scanner): template literals são mascarados por inteiro e nesting sem chaves é aproximado; função aninhada não vaza para o CCN externo.";
+function microMetricFields(m) {
+    return {
+        complexity: m.complexity,
+        complexityDetails: {
+            complexity: m.complexity,
+            analysisMethod: "regex-scanner",
+            confidence: "medium",
+            limitation: MICRO_METRICS_LIMITATION,
+        },
+        endLine: m.endLine,
+        nloc: m.nloc,
+        tokenCount: m.tokenCount,
+        parameterCount: m.parameterCount,
+        maxNestingDepth: m.maxNestingDepth,
+        cognitiveComplexity: m.cognitiveComplexity,
+        forgivenMetrics: m.forgivenMetrics.length ? m.forgivenMetrics : undefined,
+        forgivenReason: m.forgivenReason,
+    };
+}
 function extractTypedAstSymbols(content, filePath, ext, isTestFile, testFileMap, combinedTestContent = "") {
     const symbols = [];
     if ([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"].includes(ext)) {
@@ -140,7 +161,11 @@ function extractTypedAstSymbols(content, filePath, ext, isTestFile, testFileMap,
             const isExp = funcMatch[0].startsWith("export ");
             const isAsync = funcMatch[0].includes("async ");
             const parameters = (0, ast_helpers_1.parseTypedParameters)(rawParams);
-            const bodyComplexity = (0, ast_helpers_1.calculateFunctionBodyComplexity)(content, funcMatch.index + funcMatch[0].length);
+            const metrics = (0, function_micro_metrics_1.computeBraceFunctionMetrics)(content, {
+                declarationIndex: funcMatch.index,
+                bodyOpenBraceIndex: funcMatch.index + funcMatch[0].length - 1,
+                parameterCount: parameters.length,
+            });
             const baseFile = path.basename(filePath).toLowerCase();
             const hasDirectTest = testFileMap.has(baseFile.replace(/(\.tsx?|\.jsx?|\.py)$/, ".test$1")) ||
                 testFileMap.has(baseFile) ||
@@ -155,12 +180,7 @@ function extractTypedAstSymbols(content, filePath, ext, isTestFile, testFileMap,
                 kind: "function",
                 signature,
                 line: lineNum,
-                complexity: bodyComplexity,
-                complexityDetails: {
-                    complexity: bodyComplexity,
-                    analysisMethod: "ast-walker",
-                    confidence: "high",
-                },
+                ...microMetricFields(metrics),
                 isExported: isExp,
                 isAsync,
                 generics,
@@ -181,7 +201,19 @@ function extractTypedAstSymbols(content, filePath, ext, isTestFile, testFileMap,
             const isExp = arrowMatch[0].startsWith("export ");
             const isAsync = arrowMatch[0].includes("async");
             const parameters = (0, ast_helpers_1.parseTypedParameters)(rawParams);
-            const bodyComplexity = (0, ast_helpers_1.calculateFunctionBodyComplexity)(content, arrowMatch.index + arrowMatch[0].length);
+            const arrowBodyStart = arrowMatch.index + arrowMatch[0].length;
+            const firstBodyChar = content.slice(arrowBodyStart).search(/\S/);
+            const metrics = firstBodyChar !== -1 && content[arrowBodyStart + firstBodyChar] === "{"
+                ? (0, function_micro_metrics_1.computeBraceFunctionMetrics)(content, {
+                    declarationIndex: arrowMatch.index,
+                    bodyOpenBraceIndex: arrowBodyStart + firstBodyChar,
+                    parameterCount: parameters.length,
+                })
+                : (0, function_micro_metrics_1.computeExpressionFunctionMetrics)(content, {
+                    declarationIndex: arrowMatch.index,
+                    bodyStartIndex: arrowBodyStart,
+                    parameterCount: parameters.length,
+                });
             const baseFile = path.basename(filePath).toLowerCase();
             const hasDirectTest = testFileMap.has(baseFile.replace(/(\.tsx?|\.jsx?|\.py)$/, ".test$1")) ||
                 testFileMap.has(baseFile) ||
@@ -194,12 +226,7 @@ function extractTypedAstSymbols(content, filePath, ext, isTestFile, testFileMap,
                 kind: "function",
                 signature,
                 line: lineNum,
-                complexity: bodyComplexity,
-                complexityDetails: {
-                    complexity: bodyComplexity,
-                    analysisMethod: "ast-walker",
-                    confidence: "high",
-                },
+                ...microMetricFields(metrics),
                 isExported: isExp,
                 isAsync,
                 generics,
@@ -230,6 +257,7 @@ function extractTypedAstSymbols(content, filePath, ext, isTestFile, testFileMap,
                 kind: "class",
                 signature: `export class ${name}${generics || ""} { ${methods.slice(0, 8).join("; ")} }`,
                 line: lineNum,
+                endLine: lineNum + classMatch[0].split("\n").length - 1,
                 complexity: Math.max(2, methods.length),
                 complexityDetails: {
                     complexity: Math.max(2, methods.length),
@@ -250,17 +278,16 @@ function extractTypedAstSymbols(content, filePath, ext, isTestFile, testFileMap,
         while ((match = pyFuncRegex.exec(content)) !== null) {
             const lineNum = content.substring(0, match.index).split("\n").length;
             const name = match[1];
+            const metrics = (0, function_micro_metrics_1.computeIndentFunctionMetrics)(content, {
+                declarationIndex: match.index,
+                parameterCount: (0, function_micro_metrics_1.countParameters)(match[2]),
+            });
             symbols.push({
                 name,
                 kind: "function",
                 signature: match[0].trim(),
                 line: lineNum,
-                complexity: 2,
-                complexityDetails: {
-                    complexity: 2,
-                    analysisMethod: "ast-walker",
-                    confidence: "high",
-                },
+                ...microMetricFields(metrics),
                 isExported: !name.startsWith("_"),
                 parameters: match[2]
                     .split(",")
@@ -278,17 +305,30 @@ function extractTypedAstSymbols(content, filePath, ext, isTestFile, testFileMap,
             const lineNum = content.substring(0, match.index).split("\n").length;
             const name = match[1];
             const isExp = /^[A-Z]/.test(name);
+            const bodyOpenBraceIndex = content.indexOf("{", match.index + match[0].length);
+            const metrics = bodyOpenBraceIndex === -1
+                ? null
+                : (0, function_micro_metrics_1.computeBraceFunctionMetrics)(content, {
+                    declarationIndex: match.index,
+                    bodyOpenBraceIndex,
+                    parameterCount: (0, function_micro_metrics_1.countParameters)(match[2]),
+                });
             symbols.push({
                 name,
                 kind: "function",
                 signature: match[0].trim(),
                 line: lineNum,
-                complexity: 2,
-                complexityDetails: {
-                    complexity: 2,
-                    analysisMethod: "ast-walker",
-                    confidence: "high",
-                },
+                ...(metrics
+                    ? microMetricFields(metrics)
+                    : {
+                        complexity: 1,
+                        complexityDetails: {
+                            complexity: 1,
+                            analysisMethod: "unavailable",
+                            confidence: "low",
+                            limitation: "Corpo da função Go não localizado (assinatura sem chave); métrica não medida.",
+                        },
+                    }),
                 isExported: isExp,
                 parameters: match[2]
                     .split(",")

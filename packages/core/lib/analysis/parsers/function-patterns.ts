@@ -1,346 +1,154 @@
 import type { ExtractedFunction } from "./functions.js";
+import { splitParameterList } from "../function-micro-metrics.js";
 
-export const FUNCTION_PATTERNS: Record<
-  string,
-  Array<{
-    regex: RegExp;
-    extract: (match: RegExpMatchArray) => ExtractedFunction | null;
-  }>
-> = {
-  ts: [
-    {
-      regex: /function\s+([a-zA-Z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "TypeScript",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-    {
-      regex: /(?:const|let|var)\s+([a-zA-Z_$][\w$]*)\s*=\s*\(([^)]*)\)\s*=>/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "TypeScript",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-    {
-      regex: /([a-zA-Z_$][\w$]*)\s*\(([^)]*)\)\s*\{(?:\s*\/\/|\s*\/\*|\s*\*)?/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "TypeScript",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-    {
-      regex: /([a-zA-Z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "TypeScript",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-  ],
-  js: [
-    {
-      regex: /function\s+([a-zA-Z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "JavaScript",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-    {
-      regex: /(?:const|let|var)\s+([a-zA-Z_$][\w$]*)\s*=\s*\(([^)]*)\)\s*=>/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "JavaScript",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-  ],
+export interface FunctionPattern {
+  regex: RegExp;
+  extract: (match: RegExpMatchArray) => ExtractedFunction | null;
+}
+
+function pattern(
+  regex: RegExp,
+  language: string,
+  isMethod = false,
+): FunctionPattern {
+  return {
+    regex,
+    extract: (m) => ({
+      name: m[1],
+      path: "",
+      line: 0,
+      language,
+      // Split balanceado: {a, b}: Props, generics e defaults com vírgula
+      // contam como um parâmetro só.
+      parameters: splitParameterList(m[2] ?? ""),
+      isMethod,
+    }),
+  };
+}
+
+const TS_PATTERNS: FunctionPattern[] = [
+  pattern(
+    /(?:async\s+)?function\s*\*?\s*([a-zA-Z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(([^)]*)\)\s*(?::[^{]+)?\{/g,
+    "TypeScript",
+  ),
+  pattern(
+    /(?:const|let|var)\s+([a-zA-Z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s*)?\(([^)]*)\)\s*(?::[^=]+)?=>/g,
+    "TypeScript",
+  ),
+  // Método de classe/objeto. Keywords de controle (if/for/while/catch...)
+  // casam aqui também; o filtro fica em extractFunctionsFromCode.
+  pattern(
+    /([a-zA-Z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(([^)]*)\)\s*(?::[^{]+)?\{/g,
+    "TypeScript",
+    true,
+  ),
+];
+
+const JS_PATTERNS: FunctionPattern[] = [
+  pattern(
+    /(?:async\s+)?function\s*\*?\s*([a-zA-Z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g,
+    "JavaScript",
+  ),
+  pattern(
+    /(?:const|let|var)\s+([a-zA-Z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^)]*)\)\s*=>/g,
+    "JavaScript",
+  ),
+  pattern(/([a-zA-Z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g, "JavaScript", true),
+];
+
+export const FUNCTION_PATTERNS: Record<string, FunctionPattern[]> = {
+  ts: TS_PATTERNS,
+  tsx: TS_PATTERNS,
+  mts: TS_PATTERNS,
+  cts: TS_PATTERNS,
+  typescript: TS_PATTERNS,
+  js: JS_PATTERNS,
+  jsx: JS_PATTERNS,
+  mjs: JS_PATTERNS,
+  cjs: JS_PATTERNS,
+  javascript: JS_PATTERNS,
   py: [
-    {
-      regex: /def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*:/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Python",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-    {
-      regex: /def\s+([a-zA-Z_][\w]*)\s*\(self[^)]*\)\s*:/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Python",
-        parameters: [],
-        isMethod: true,
-      }),
-    },
-    {
-      regex: /async\s+def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*:/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Python",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
+    pattern(/def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:/g, "Python"),
+    pattern(
+      /async\s+def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:/g,
+      "Python",
+    ),
+  ],
+  python: [
+    pattern(/def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:/g, "Python"),
+    pattern(
+      /async\s+def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:/g,
+      "Python",
+    ),
   ],
   go: [
-    {
-      regex: /func\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*[^{]*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Go",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-    {
-      regex: /func\s*\([^)]+\)\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*[^{]*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Go",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: true,
-      }),
-    },
+    pattern(/func\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*[^{]*\{/g, "Go"),
+    pattern(
+      /func\s*\([^)]+\)\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*[^{]*\{/g,
+      "Go",
+      true,
+    ),
   ],
   rs: [
-    {
-      regex: /fn\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:->\s*[^{]+)?\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Rust",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-    {
-      regex: /fn\s+([a-zA-Z_][\w]*)\s*\((&?[^)]*)\)\s*(?:->\s*[^{]+)?\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Rust",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: true,
-      }),
-    },
+    pattern(
+      /fn\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:->\s*[^{]+)?\s*\{/g,
+      "Rust",
+    ),
   ],
   java: [
-    {
-      regex:
-        /(?:public|private|protected|static|final|native|synchronized|\s)\s*[\w<>[]\s]+\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Java",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
+    pattern(
+      /(?:public|private|protected|static|final|native|synchronized|\s)\s*[\w<>[\]\s]+\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:throws[^{]+)?\{/g,
+      "Java",
+      true,
+    ),
   ],
-  c: [
-    {
-      regex: /[\w\s*]+\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "C",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-  ],
+  c: [pattern(/[\w\s*]+\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*\{/g, "C")],
   cpp: [
-    {
-      regex:
-        /(?:[\w:\s<>]+\s+)+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:const)?\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "C++",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
+    pattern(
+      /(?:[\w:\s<>]+\s+)+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:const)?\s*\{/g,
+      "C++",
+    ),
   ],
   php: [
-    {
-      regex: /function\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "PHP",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
-    {
-      regex:
-        /(?:public|private|protected|static|final|abstract|\s)\s+function\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "PHP",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: true,
-      }),
-    },
+    pattern(
+      /(?:public|private|protected|static|final|abstract)(?:\s+(?:public|private|protected|static|final|abstract))*\s+function\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?::[^{]+)?\{/g,
+      "PHP",
+      true,
+    ),
+    pattern(
+      /function\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?::[^{]+)?\{/g,
+      "PHP",
+    ),
   ],
   rb: [
     {
-      regex: /def\s+([a-zA-Z_][\w?]*)\s*\(?([^)]*)\)?/g,
+      regex: /def\s+([a-zA-Z_][\w?]*)\s*\(?([^)\n]*)\)?/g,
       extract: (m) => ({
         name: m[1],
         path: "",
         line: 0,
         language: "Ruby",
-        parameters: m[2]
-          ? m[2]
-              .split(",")
-              .map((p) => p.trim())
-              .filter(Boolean)
-          : [],
+        parameters: splitParameterList(m[2] ?? ""),
         isMethod: false,
       }),
     },
   ],
   swift: [
-    {
-      regex: /func\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:->\s*[^{]+)?\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Swift",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
+    pattern(
+      /func\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?:->\s*[^{]+)?\s*\{/g,
+      "Swift",
+    ),
   ],
   kt: [
-    {
-      regex: /fun\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?::\s*[^{]+)?\s*\{/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Kotlin",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
+    pattern(
+      /fun\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?::\s*[^{]+)?\s*\{/g,
+      "Kotlin",
+    ),
   ],
   scala: [
-    {
-      regex: /def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?::\s*[^=]+)?\s*=/g,
-      extract: (m) => ({
-        name: m[1],
-        path: "",
-        line: 0,
-        language: "Scala",
-        parameters: m[2]
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        isMethod: false,
-      }),
-    },
+    pattern(
+      /def\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*(?::\s*[^=]+)?\s*=/g,
+      "Scala",
+    ),
   ],
 };

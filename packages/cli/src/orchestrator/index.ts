@@ -11,3 +11,4 @@ export * from "./agents/FrontendAgent.js";
 export * from "./AgentManager.js";
 export * from "./TechLeadOrchestrator.js";
 export * from "./MrcpGatekeeper.js";
+export * from "./delta-gate.js";

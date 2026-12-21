@@ -15,6 +15,13 @@ import {
   TreeSitterImportResult,
   extractImportsWithTreeSitter,
 } from "./tree-sitter-imports.js";
+import {
+  computeFunctionMicroMetricsFromAst,
+  computeFunctionMicroMetricsFromSource,
+  extractParameterListFromAst,
+  DEFAULT_FUNCTION_NODE_TYPES,
+} from "../function-micro-metrics.js";
+import { parseSuppression } from "../suppression-parser.js";
 
 // Re-export everything for seamless backward compatibility
 export * from "./tree-sitter-loader.js";
@@ -23,6 +30,8 @@ export * from "./tree-sitter-imports.js";
 
 export interface TreeSitterParseResult {
   functions: ExtractedFunction[];
+  /** Gramática gerou nós ERROR: parte do arquivo pode ter ficado fora. */
+  hasParseError?: boolean;
 }
 
 function createSapFallbackFunctions(
@@ -34,13 +43,24 @@ function createSapFallbackFunctions(
 
   const add = (name: string, index: number) => {
     const line = content.slice(0, index).split(/\r?\n/).length;
+    const suppression = parseSuppression(content, line);
     functions.push({
       name,
       path,
       language,
       line,
+      startLine: line,
+      endLine: line,
       complexity: 1,
       lines: 1,
+      ...(suppression
+        ? {
+            forgivenMetrics: suppression.forgivenMetrics,
+            ...(suppression.reason
+              ? { forgivenReason: suppression.reason }
+              : {}),
+          }
+        : {}),
     });
   };
 
@@ -321,8 +341,20 @@ function getField(
   node: TreeSitterNode,
   fieldName: string,
 ): TreeSitterNode | null {
-  if (typeof node.field === "function") {
-    return node.field(fieldName);
+  // A API real do web-tree-sitter é childForFieldName; `field` era uma
+  // suposição da interface local e fazia nome de arrow sair "anonymous".
+  const anyNode = node as TreeSitterNode & {
+    childForFieldName?: (name: string) => TreeSitterNode | null;
+  };
+  try {
+    if (typeof anyNode.childForFieldName === "function") {
+      return anyNode.childForFieldName(fieldName);
+    }
+    if (typeof node.field === "function") {
+      return node.field(fieldName);
+    }
+  } catch {
+    return null;
   }
   return null;
 }
@@ -358,10 +390,39 @@ function extractFunctionName(
     }
   }
 
-  if (node.type === "arrow_function" || node.type === "function_expression") {
-    if (parent && parent.type === "variable_declarator") {
-      const parentName = getField(parent, "name");
-      if (parentName) return parentName.text;
+  if (
+    node.type === "arrow_function" ||
+    node.type === "function_expression" ||
+    node.type === "generator_function" ||
+    node.type === "lambda"
+  ) {
+    if (parent) {
+      // const beta = () => {} / let beta = function() {}
+      if (parent.type === "variable_declarator") {
+        const parentName = getField(parent, "name");
+        if (parentName?.text) return parentName.text;
+      }
+      // { beta: () => {} } (objeto) e campo de classe
+      if (
+        parent.type === "pair" ||
+        parent.type === "public_field_definition" ||
+        parent.type === "field_definition" ||
+        parent.type === "property_definition"
+      ) {
+        const key = getField(parent, "key") ?? getField(parent, "name");
+        if (key?.text) return key.text.replace(/^["']|["']$/g, "");
+      }
+      // beta = () => {} / exports.beta = () => {}
+      if (
+        parent.type === "assignment_expression" ||
+        parent.type === "assignment"
+      ) {
+        const left = getField(parent, "left");
+        if (left?.text) {
+          const property = getField(left, "property");
+          return (property?.text ?? left.text).split(".").pop() ?? left.text;
+        }
+      }
     }
   }
 
@@ -385,47 +446,38 @@ function extractFunctionName(
   return "anonymous";
 }
 
-function calculateComplexity(node: TreeSitterNode): number {
-  let complexity = 1;
+const CLASS_NODE_TYPES = new Set([
+  "class_declaration",
+  "class_definition",
+  "class",
+  "struct_declaration",
+  "record_declaration",
+  "interface_declaration",
+  "impl_item",
+  "trait_item",
+]);
 
-  function traverse(n: TreeSitterNode) {
-    const type = n.type;
-    if (
-      type === "if_statement" ||
-      type === "for_statement" ||
-      type === "while_statement" ||
-      type === "do_statement" ||
-      type === "case_clause" ||
-      type === "catch_clause" ||
-      type === "conditional_expression" ||
-      type === "logical_and" ||
-      type === "logical_or" ||
-      type === "elsif_clause" ||
-      type === "elif_clause" ||
-      type === "when_clause" ||
-      type === "when_branch" ||
-      type === "switch_case" ||
-      type === "match_arm" ||
-      type === "guard_statement" ||
-      type === "repeat_statement" ||
-      type === "loop_statement" ||
-      type === "dow_statement" ||
-      type === "dou_statement" ||
-      type === "catch_statement"
-    ) {
-      complexity++;
-    }
-    for (const child of n.namedChildren ?? []) {
-      traverse(child);
+const METHOD_NODE_TYPES = new Set([
+  "method_definition",
+  "method_declaration",
+  "constructor_declaration",
+  "method_item",
+]);
+
+function classNameOf(node: TreeSitterNode): string | undefined {
+  const name = getField(node, "name") ?? getField(node, "type");
+  if (name?.text) return name.text.replace(/^[*&]+/, "").trim() || undefined;
+  for (const child of node.namedChildren ?? []) {
+    if (child.type === "identifier" || child.type === "type_identifier") {
+      return child.text;
     }
   }
-
-  traverse(node);
-  return complexity;
+  return undefined;
 }
 
-function countLines(node: TreeSitterNode): number {
-  return node.endPosition.row - node.startPosition.row + 1;
+function hasErrorDescendant(node: TreeSitterNode): boolean {
+  if (node.type === "ERROR") return true;
+  return (node.namedChildren ?? []).some(hasErrorDescendant);
 }
 
 function extractFunctions(
@@ -435,22 +487,77 @@ function extractFunctions(
   filePath: string,
   language: string,
   parent?: TreeSitterNode,
+  enclosingClass?: string,
+  insideError = false,
 ): ExtractedFunction[] {
   const functions: ExtractedFunction[] = [];
+  const currentClass = CLASS_NODE_TYPES.has(node.type)
+    ? (classNameOf(node) ?? enclosingClass)
+    : enclosingClass;
 
-  if (functionTypes.includes(node.type)) {
+  // Nó dentro de região ERROR da gramática é artefato de parse (ex.: um
+  // `foo()` virando method_definition), não função real do arquivo.
+  if (functionTypes.includes(node.type) && !insideError) {
     const name = extractFunctionName(node, parent);
-    const complexity = calculateComplexity(node);
-    const lines = countLines(node);
     const line = node.startPosition.row + 1;
+    const endLine = node.endPosition.row + 1;
+    const parameters = extractParameterListFromAst(
+      node as Parameters<typeof extractParameterListFromAst>[0],
+    );
+    // Gramática com ERROR no corpo (ex.: `for` clássico em TS neste WASM)
+    // subcontaria decisões na AST; o fallback léxico sobre o trecho é
+    // mais fiel nesses casos.
+    const metrics = hasErrorDescendant(node)
+      ? computeFunctionMicroMetricsFromSource(
+          content.slice(node.startIndex, node.endIndex),
+          { language, parameters },
+        )
+      : computeFunctionMicroMetricsFromAst(
+          node as Parameters<typeof computeFunctionMicroMetricsFromAst>[0],
+          content,
+          {
+            language,
+            parameters,
+            functionNodeTypes: new Set([
+              ...DEFAULT_FUNCTION_NODE_TYPES,
+              ...functionTypes,
+            ]),
+          },
+        );
+    const suppression = parseSuppression(content, line);
+    const isMethod =
+      METHOD_NODE_TYPES.has(node.type) ||
+      (enclosingClass !== undefined &&
+        (node.type === "function_definition" ||
+          node.type === "async_function_definition"));
 
     functions.push({
       name,
       path: filePath,
       language,
       line,
-      complexity,
-      lines,
+      startLine: line,
+      endLine,
+      startIndex: node.startIndex,
+      endIndex: node.endIndex,
+      complexity: metrics.cyclomaticComplexity,
+      lines: endLine - line + 1,
+      parameters,
+      isMethod,
+      className: isMethod ? enclosingClass : undefined,
+      nloc: metrics.nloc,
+      tokenCount: metrics.tokenCount,
+      parameterCount: metrics.parameterCount,
+      maxNestingDepth: metrics.maxNestingDepth,
+      cognitiveComplexity: metrics.cognitiveComplexity,
+      ...(suppression
+        ? {
+            forgivenMetrics: suppression.forgivenMetrics,
+            ...(suppression.reason
+              ? { forgivenReason: suppression.reason }
+              : {}),
+          }
+        : {}),
     });
   }
 
@@ -463,6 +570,8 @@ function extractFunctions(
         filePath,
         language,
         node,
+        currentClass,
+        insideError || node.type === "ERROR",
       ),
     );
   }
@@ -515,6 +624,7 @@ export async function extractFunctionsWithTreeSitter(
 
     return {
       functions: functions.length > 0 ? functions : fallback(),
+      hasParseError: hasErrorDescendant(tree.rootNode),
     };
   } catch (error) {
     console.error(`Failed to parse ${path} with Tree-sitter:`, error);

@@ -32,6 +32,37 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           required: ["repo"],
         },
       },
+      {
+        name: "mrcp_duplicate_code_detector",
+        description:
+          "[Category: Predictive & Security Engineering] Detects duplicated code blocks (Type-1/Type-2 clones) across the repository using normalized token sequences and rolling hashes. Returns duplication percentage, clone groups with file/line occurrences ranked by impact, and extraction suggestions. Runs on demand; it is not part of the basic analyze_repository graph.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            repo: {
+              type: "string",
+              description: "Full URL or path of the repository",
+            },
+            minTokens: {
+              type: "integer",
+              default: 70,
+              description:
+                "Optional minimum normalized-token window for a clone block (default: 70)",
+            },
+            minLines: {
+              type: "integer",
+              default: 6,
+              description:
+                "Optional minimum line span for a clone block (default: 6)",
+            },
+            maxClones: {
+              type: "integer",
+              description: "Optional maximum number of clone groups to return",
+            },
+          },
+          required: ["repo"],
+        },
+      },
     ],
   };
 });
@@ -55,6 +86,57 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           {
             type: "text",
             text: `Error fetching structural data: ${error.message}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  }
+  if (request.params.name === "mrcp_duplicate_code_detector") {
+    const args = request.params.arguments || {};
+    if (!args.repo) {
+      return {
+        content: [
+          { type: "text", text: "Error: 'repo' parameter is required." },
+        ],
+        isError: true,
+      };
+    }
+    try {
+      const response = await fetch(
+        "https://mrcp-engine.vercel.app/api/duplicate-code",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            repo: args.repo,
+            minTokens: args.minTokens,
+            minLines: args.minLines,
+            maxClones: args.maxClones,
+          }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok || data.status === "error") {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error detecting duplicate code (${response.status}): ${data.message || data.error_code || "unknown error"}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+      return {
+        content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Error detecting duplicate code: ${error.message}`,
           },
         ],
         isError: true,

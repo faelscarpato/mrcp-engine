@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MRCP Engine Cockpit</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="brand">
+      <img src="../icons/icon48.png" alt="MRCP Logo" class="brand-logo" id="brand-logo-img">
+      <div class="brand-text">
+        <h1>MRCP Engine</h1>
+        <span class="brand-sub">Code Intelligence & AI Cockpit <span class="version-tag">v2.6.1</span></span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="btn-settings" class="icon-btn" title="Configurações & Token GitHub">⚙️</button>
+    </div>
+  </header>
+
+  <!-- REPO SCANNER BAR -->
+  <section class="scanner-card">
+    <div id="detected-tab-banner" class="detected-banner hidden">
+      <span class="detected-icon" id="detected-provider-icon">📍</span>
+      <div class="detected-text">
+        <span class="detected-label">Aba Atual Detectada:</span>
+        <span id="detected-provider-tag" class="meta-tag" style="font-size: 10px; margin-right: 4px;">GitHub</span>
+        <strong id="detected-repo-name">owner/repo</strong>
+      </div>
+      <button id="btn-analyze-detected" class="btn-sm btn-primary">⚡ Analisar Aba</button>
+    </div>
+
+    <form id="repo-form" class="repo-input-group">
+      <input 
+        type="text" 
+        id="repo-input" 
+        placeholder="Digite owner/repo ou cole URL do GitHub/GitLab..." 
+        autocomplete="off"
+        spellcheck="false"
+      >
+      <button type="submit" id="btn-analyze" class="btn btn-primary">
+        <span>⚡ Analisar</span>
+      </button>
+    </form>
+  </section>
+
+  <!-- PROGRESS CONTAINER -->
+  <div id="progress-container" class="progress-container hidden">
+    <div class="progress-bar-track">
+      <div id="progress-bar-fill" class="progress-bar-fill"></div>
+    </div>
+    <div class="progress-status-row">
+      <span id="progress-status-text" class="progress-status-text">Iniciando análise...</span>
+      <span id="progress-percent" class="progress-percent">0%</span>
+    </div>
+  </div>
+
+  <!-- ERROR ALERT -->
+  <div id="error-alert" class="alert alert-error hidden">
+    <span class="alert-icon">⚠️</span>
+    <span id="error-message" class="alert-msg"></span>
+    <button id="btn-close-error" class="alert-close">×</button>
+  </div>
+
+  <!-- EMPTY STATE (FIRST LOAD) -->
+  <div id="empty-state" class="empty-state">
+    <div class="empty-icon">🛡️</div>
+    <h2>Cockpit Arquitetural Pronto</h2>
+    <p>Navegue em um repositório no GitHub ou insira o nome acima para extrair contratos de API, detectar vulnerabilidades e compactar o contexto para IA.</p>
+    <div class="quick-samples">
+      <span>Exemplos rápidos:</span>
+      <button class="sample-chip" data-repo="expressjs/express">expressjs/express</button>
+      <button class="sample-chip" data-repo="pallets/flask">pallets/flask</button>
+    </div>
+  </div>
+
+  <!-- MAIN COCKPIT VIEW -->
+  <main id="cockpit-view" class="cockpit-view hidden">
+    <!-- REPO SUMMARY HEADER -->
+    <div class="repo-meta-bar">
+      <div class="repo-title-box">
+        <h2 id="meta-repo-name">owner/repo</h2>
+        <span id="meta-revision" class="meta-tag">main</span>
+        <span id="meta-time" class="meta-sub">Executado há pouco</span>
+      </div>
+      <div class="grade-container">
+        <div id="badge-letter-grade" class="grade-badge grade-A">A</div>
+      </div>
+    </div>
+
+    <!-- KPIS GRID -->
+    <section class="kpi-grid">
+      <div class="kpi-card" id="kpi-health-card">
+        <span class="kpi-label">Health Score</span>
+        <div class="kpi-value-row">
+          <span id="kpi-health-score" class="kpi-val text-success">92</span>
+          <span class="kpi-max">/100</span>
+        </div>
+        <span id="kpi-grade-desc" class="kpi-sub">Saúde excelente</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Manutenibilidade (SEI)</span>
+        <div class="kpi-value-row">
+          <span id="kpi-maintainability" class="kpi-val">88</span>
+          <span class="kpi-max">/100</span>
+        </div>
+        <span class="kpi-sub">Complexidade: <strong id="kpi-avg-complexity">1.4</strong>/fn</span>
+      </div>
+
+      <div class="kpi-card highlight-token">
+        <span class="kpi-label">Economia de Tokens LLM</span>
+        <div class="kpi-value-row">
+          <span id="kpi-token-savings" class="kpi-val text-emerald">~94%</span>
+        </div>
+        <span id="kpi-token-comparison" class="kpi-sub">3.2k vs 64k brutos</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Qualidade Documental</span>
+        <div class="kpi-value-row">
+          <span id="kpi-dqi" class="kpi-val">90</span>
+          <span class="kpi-max">/100</span>
+        </div>
+        <span id="kpi-doc-count" class="kpi-sub">12 docs indexados</span>
+      </div>
+    </section>
+
+    <!-- TABS NAV -->
+    <nav class="tabs-nav">
+      <button class="tab-btn active" data-tab="overview">📊 Visão Geral</button>
+      <button class="tab-btn" data-tab="godmodules">🏛️ God Modules <span id="count-god" class="count-pill">0</span></button>
+      <button class="tab-btn" data-tab="security">🛡️ Segurança <span id="count-sec" class="count-pill">0</span></button>
+      <button class="tab-btn" data-tab="quality">🧪 Qualidade <span id="count-qual" class="count-pill">0</span></button>
+      <button class="tab-btn" data-tab="documents">📄 Docs <span id="count-docs" class="count-pill">0</span></button>
+      <button class="tab-btn" data-tab="api">🌐 Rotas API <span id="count-api" class="count-pill">0</span></button>
+      <button class="tab-btn" data-tab="graph">🕸️ Grafo</button>
+    </nav>
+
+    <!-- TAB 1: OVERVIEW & HOTSPOTS -->
+    <div id="tab-overview" class="tab-pane active">
+      <div class="roi-banner">
+        <div class="roi-header">
+          <span class="roi-icon">⚡</span>
+          <h4>Comprovante de Eficiência & ROI de Tokens para IA</h4>
+        </div>
+        <div class="roi-stats">
+          <div>
+            <div class="roi-label">Tokens Brutos sem MRCP:</div>
+            <strong id="roi-raw-tokens">0</strong>
+          </div>
+          <div>
+            <div class="roi-label">Contexto Otimizado MRCP:</div>
+            <strong id="roi-mrcp-tokens" class="text-emerald">0</strong>
+          </div>
+          <div>
+            <div class="roi-label">Economia Real:</div>
+            <strong id="roi-savings" class="text-emerald">0</strong>
+          </div>
+          <div>
+            <div class="roi-label">Economia Estimada / Chamada:</div>
+            <strong id="roi-cost" class="text-blue">$0.00 USD</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <h3>🔥 Hotspots de Manutenção & Complexidade</h3>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Arquivo</th>
+              <th>Linhas</th>
+              <th>Complex.</th>
+              <th>Símbolos</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-hotspots"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 2: GOD MODULES -->
+    <div id="tab-godmodules" class="tab-pane">
+      <div class="section-header">
+        <h3>🏛️ Módulos Monolíticos Detectados (God Modules)</h3>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Arquivo</th>
+              <th>Linhas</th>
+              <th>Complexidade</th>
+              <th>Diagnóstico & Ação</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-godmodules"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: SECURITY & SECRETS -->
+    <div id="tab-security" class="tab-pane">
+      <div class="section-header">
+        <h3>🛡️ Auditoria de Segurança, Chaves & Variáveis .env</h3>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Severidade</th>
+              <th>Regra / Diagnóstico</th>
+              <th>Arquivo & Linha</th>
+              <th>Remediação</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-security"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 4: QUALITY & TEST GAPS -->
+    <div id="tab-quality" class="tab-pane">
+      <div class="section-header">
+        <h3>🧪 Gaps de Testes Unitários & Código Morto</h3>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Tipo</th>
+              <th>Símbolo</th>
+              <th>Arquivo & Linha</th>
+              <th>Diagnóstico</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-quality"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 5: DOCUMENTS & DQI -->
+    <div id="tab-documents" class="tab-pane">
+      <div class="section-header">
+        <h3>📄 Inteligência Documental Não-Código (DQI)</h3>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Documento</th>
+              <th>Formato</th>
+              <th>Tamanho</th>
+              <th>Palavras</th>
+              <th>DQI</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-documents"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 6: API CONTRACTS -->
+    <div id="tab-api" class="tab-pane">
+      <div class="section-header">
+        <h3>🌐 Contratos de Rotas HTTP & Despacho REST/RPC</h3>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Método</th>
+              <th>Endpoint / Rota</th>
+              <th>Origem</th>
+              <th>Detalhes</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-api"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 7: DEPENDENCY GRAPH -->
+    <div id="tab-graph" class="tab-pane">
+      <div class="section-header">
+        <h3>🕸️ Grafo Visual Interativo de Dependências</h3>
+        <span class="sub-tip">Arraste para mover • Passe o mouse para detalhes</span>
+      </div>
+      <div class="graph-canvas-container">
+        <canvas id="dep-graph-canvas" width="480" height="340"></canvas>
+        <div id="graph-tooltip" class="graph-tooltip hidden"></div>
+      </div>
+      <div class="graph-legend">
+        <span><span class="dot dot-normal"></span> Normal</span>
+        <span><span class="dot dot-god"></span> God Module</span>
+        <span><span class="dot dot-cycle"></span> Em Ciclo</span>
+      </div>
+    </div>
+
+    <!-- ACTION FOOTER BAR -->
+    <footer class="cockpit-footer">
+      <button id="btn-copy-ai" class="btn btn-emerald">
+        <span>📋 Copiar Contexto Otimizado para IA</span>
+      </button>
+      <button id="btn-export-report" class="btn btn-secondary">
+        <span>📄 Exportar Relatório MD</span>
+      </button>
+      <button id="btn-reanalyze" class="btn btn-ghost" title="Re-analisar">
+        <span>🔄</span>
+      </button>
+    </footer>
+  </main>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Configurações MRCP Engine</h3>
+        <button id="btn-close-modal" class="modal-close">×</button>
+      </div>
+      <div class="modal-body">
+        <label for="gh-token-input">GitHub Personal Access Token (PAT):</label>
+        <p class="modal-help">
+          Opcional, mas altamente recomendado para aumentar o limite da API do GitHub de 60 para <strong>5.000 requisições/hora</strong> e analisar repositórios privados.
+        </p>
+        <input 
+          type="password" 
+          id="gh-token-input" 
+          placeholder="ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" 
+          spellcheck="false"
+        >
+
+        <label for="gl-token-input" style="margin-top: 14px; display: block;">GitLab Personal Access Token:</label>
+        <p class="modal-help">
+          Opcional para repositórios privados e requisições com alta cota no GitLab.
+        </p>
+        <input 
+          type="password" 
+          id="gl-token-input" 
+          placeholder="glpat-xxxxxxxxxxxxxxxxxxxx" 
+          spellcheck="false"
+        >
+      </div>
+      <div class="modal-footer">
+        <button id="btn-save-settings" class="btn btn-primary">Salvar Configurações</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

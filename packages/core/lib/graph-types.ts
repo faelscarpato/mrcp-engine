@@ -41,6 +41,27 @@ export interface GraphNode {
     isMethod?: boolean;
     className?: string;
     line?: number;
+    /** Linha final (1-based) do corpo da função. */
+    endLine?: number;
+    /** Linhas de código da função, sem brancos nem comentários (Lizard NLOC). */
+    nloc?: number;
+    /** Tokens léxicos não-triviais da função, sem comentários. */
+    tokenCount?: number;
+    /** Número de parâmetros formais (desestruturação conta como 1). */
+    parameterCount?: number;
+    /** Profundidade máxima de estruturas de controle aninhadas. */
+    maxNestingDepth?: number;
+    /** Complexidade cognitiva (incremento + nível de aninhamento). */
+    cognitiveComplexity?: number;
+    /**
+     * Métricas perdoadas por supressão inline (`mrcp-forgive` /
+     * `#lizard forgives`). `["all"]` = todas. Ausente = sem supressão.
+     */
+    forgivenMetrics?: Array<
+      "ccn" | "nloc" | "nesting" | "params" | "cognitive" | "all"
+    >;
+    /** Motivo declarado na diretiva de supressão, quando houver. */
+    forgivenReason?: string;
   };
 }
 

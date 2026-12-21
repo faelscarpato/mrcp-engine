@@ -7,24 +7,79 @@ import {
   extractCallsWithTreeSitter,
   isTreeSitterAvailable,
 } from "./tree-sitter.js";
+import {
+  computeFunctionMicroMetricsFromSource,
+  extractFunctionSnippet,
+} from "../function-micro-metrics.js";
+import { parseSuppression } from "../suppression-parser.js";
 
 export interface ExtractedFunction {
   name: string;
   path: string;
-  line: number;
+  line: number; // compat: mesma linha de startLine
+  startLine?: number; // Linha inicial (1-based) da assinatura
   language: string;
   parameters?: string[];
   isMethod?: boolean;
   className?: string; // For class methods
   complexity?: number; // Ciclomática calculada no parser
   lines?: number; // Tamanho real da função em linhas
+  endLine?: number; // Linha final (1-based) do corpo
+  startIndex?: number; // Offset inicial no conteúdo (tree-sitter)
+  endIndex?: number; // Offset final no conteúdo (tree-sitter)
+  nloc?: number;
+  tokenCount?: number;
+  parameterCount?: number;
+  maxNestingDepth?: number;
+  cognitiveComplexity?: number;
+  forgivenMetrics?: Array<
+    "ccn" | "nloc" | "nesting" | "params" | "cognitive" | "all"
+  >;
+  forgivenReason?: string;
 }
+
+/**
+ * Keywords que o padrão genérico de método (`nome(...) {`) captura como se
+ * fossem função. Filtradas na extração regex; método real continua.
+ */
+export const CONTROL_KEYWORDS: ReadonlySet<string> = new Set([
+  "if",
+  "for",
+  "while",
+  "switch",
+  "catch",
+  "return",
+  "typeof",
+  "await",
+  "import",
+  "else",
+  "do",
+  "new",
+  "delete",
+  "instanceof",
+  "void",
+  "throw",
+  "try",
+  "finally",
+  "with",
+  "class",
+  "extends",
+  "super",
+  "this",
+  "function",
+  "const",
+  "let",
+  "var",
+]);
 
 import { FUNCTION_PATTERNS } from "./function-patterns.js";
 export { FUNCTION_PATTERNS } from "./function-patterns.js";
 
 /**
- * Extract functions from source code using Tree-sitter (preferred) or regex patterns (fallback)
+ * Extract functions from source code using Tree-sitter (preferred) or regex
+ * patterns (fallback). Se a gramática gerar nós ERROR, o resultado da AST
+ * é complementado pelo fallback regex (dedup por nome+linha, AST vence),
+ * para uma construção não suportada não apagar funções do arquivo.
  */
 export async function extractFunctionsFromCode(
   path: string,
@@ -33,15 +88,32 @@ export async function extractFunctionsFromCode(
 ): Promise<ExtractedFunction[]> {
   const ext = path.split(".").pop()?.toLowerCase() ?? language.toLowerCase();
 
-  // Try Tree-sitter first if available
   if (isTreeSitterAvailable(ext) || isTreeSitterAvailable(language)) {
     try {
       const tsRes = await extractFunctionsWithTreeSitter(path, content, ext);
       const treeSitterFunctions = Array.isArray(tsRes)
         ? tsRes
         : (tsRes?.functions ?? []);
-      if (treeSitterFunctions.length > 0) {
+      const hasParseError = !Array.isArray(tsRes) && tsRes?.hasParseError;
+      if (treeSitterFunctions.length > 0 && !hasParseError) {
         return treeSitterFunctions;
+      }
+      if (treeSitterFunctions.length > 0 && hasParseError) {
+        const regexFunctions = extractFunctionsWithRegex(
+          path,
+          content,
+          ext,
+          language,
+        );
+        const seen = new Set(
+          treeSitterFunctions.map((f) => `${f.path}:${f.line}:${f.name}`),
+        );
+        return [
+          ...treeSitterFunctions,
+          ...regexFunctions.filter(
+            (f) => !seen.has(`${f.path}:${f.line}:${f.name}`),
+          ),
+        ].sort((a, b) => a.line - b.line);
       }
     } catch (error) {
       console.warn(
@@ -51,7 +123,15 @@ export async function extractFunctionsFromCode(
     }
   }
 
-  // Fall back to regex patterns
+  return extractFunctionsWithRegex(path, content, ext, language);
+}
+
+function extractFunctionsWithRegex(
+  path: string,
+  content: string,
+  ext: string,
+  language: string,
+): ExtractedFunction[] {
   const patterns =
     FUNCTION_PATTERNS[ext] || FUNCTION_PATTERNS[language.toLowerCase()] || [];
 
@@ -67,17 +147,48 @@ export async function extractFunctionsFromCode(
 
     while ((match = regex.exec(content)) !== null) {
       const extracted = extract(match);
-      if (extracted) {
-        // Count lines to get approximate line number
-        const before = content.substring(0, match.index);
-        const lineNumber = before.split("\n").length;
+      if (!extracted) continue;
+      // `if (cond) {` não é função: keyword de controle fora do grafo.
+      if (CONTROL_KEYWORDS.has(extracted.name)) continue;
 
-        functions.push({
-          ...extracted,
-          path,
-          line: lineNumber,
-        });
-      }
+      const before = content.substring(0, match.index);
+      const lineNumber = before.split("\n").length;
+
+      // Micro-métricas pelo fallback léxico sobre o trecho da função.
+      const snippet = extractFunctionSnippet(
+        content,
+        lineNumber,
+        undefined,
+        ext,
+      );
+      const metrics = computeFunctionMicroMetricsFromSource(snippet.source, {
+        parameters: extracted.parameters,
+        language: ext,
+      });
+      const suppression = parseSuppression(content, lineNumber);
+
+      functions.push({
+        ...extracted,
+        path,
+        line: lineNumber,
+        startLine: lineNumber,
+        endLine: snippet.endLine,
+        lines: snippet.endLine - lineNumber + 1,
+        complexity: metrics.cyclomaticComplexity,
+        nloc: metrics.nloc,
+        tokenCount: metrics.tokenCount,
+        parameterCount: metrics.parameterCount,
+        maxNestingDepth: metrics.maxNestingDepth,
+        cognitiveComplexity: metrics.cognitiveComplexity,
+        ...(suppression
+          ? {
+              forgivenMetrics: suppression.forgivenMetrics,
+              ...(suppression.reason
+                ? { forgivenReason: suppression.reason }
+                : {}),
+            }
+          : {}),
+      });
     }
   }
 
@@ -112,6 +223,14 @@ export function functionsToNodes(functions: ExtractedFunction[]): GraphNode[] {
         isMethod: f.isMethod,
         className: f.className,
         line: f.line,
+        endLine: f.endLine,
+        nloc: f.nloc,
+        tokenCount: f.tokenCount,
+        parameterCount: f.parameterCount,
+        maxNestingDepth: f.maxNestingDepth,
+        cognitiveComplexity: f.cognitiveComplexity,
+        forgivenMetrics: f.forgivenMetrics,
+        forgivenReason: f.forgivenReason,
       },
     };
   });

@@ -59,6 +59,17 @@ export interface GatekeeperValidationResult {
     totalFilesChecked: number;
   };
   formattedCritique: string;
+  /** Resumo do Delta Gate quando habilitado (opt-in); ausente = não avaliado. */
+  deltaGate?: {
+    approved: boolean;
+    observation: boolean;
+    violationsCount: number;
+    improvementsCount: number;
+    baselinePath: string;
+    baselineCreated: boolean;
+    baselineUpdatedFiles: string[];
+    limitations: string[];
+  };
 }
 
 export interface ResearchFinding {

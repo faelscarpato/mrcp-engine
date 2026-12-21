@@ -1,7 +1,16 @@
-# 🧩 MRCP Engine — Extensão para VS Code, Cursor & Windsurf v2.7.6
+# 🧩 MRCP Engine — Extensão para VS Code, Cursor & Windsurf v2.8.0
 
 > **Deterministic AI Context & Code Health Cockpit**  
 > Redução de até 95% no consumo de tokens para LLMs, auditoria de segurança estática, índice de manutenibilidade e visualização de grafos AST diretamente no seu editor de código com suporte completo a **40 linguagens nativas via Tree-sitter WebAssembly**: TypeScript, JavaScript, Python, Go, Rust, Java, C/C++, PHP, Ruby, C#, Swift, Kotlin, ActionScript, AppleScript, AutoHotkey, AutoIt, Bicep, Jenkins Pipeline, CFML, Verse, Q/KDB+, Modelica, InterSystems ObjectScript, Natural, Pascal, OpenSCAD, Pawn, Salesforce Apex, SAS, Siemens SCL, Structured Text, MQL5, RPGLE, PineScript, JCL, PowerQuery, DAX, T-SQL, VBA, VHDL e Web3 (Vyper & Move).
+
+---
+
+## 🆕 Novidades da v2.8.0
+
+- **Micro-métricas por função** no estilo Lizard: CCN (incluindo `&&`, `||` e `??`), complexidade cognitiva, NLOC, tokens, profundidade de aninhamento e contagem de parâmetros, medidos no corpo real da função sem vazamento de funções aninhadas.
+- **CodeLens real:** `MRCP: CCN · NLOC · Nesting · Params` acima de cada função, substituindo a estimativa antiga que olhava só a linha da assinatura.
+- **Perdão granular:** `// mrcp-forgive[ccn, nesting]: motivo` perdoa só as métricas listadas; a função continua no grafo para análise de impacto.
+- Nada foi removido: painéis, cockpit, comandos e configurações anteriores continuam iguais. Evolução só por inclusão.
 
 ---
 
@@ -42,7 +51,7 @@ Uma aba visual moderna, totalmente integrada ao tema claro/escuro do seu editor:
 
 ### 3. 🔍 Superpoderes no Editor (CodeLens & Diagnostics)
 
-- **CodeLens Dinâmico:** Exibe métricas de complexidade ciclomática (`⚡ MRCP: Complexidade 3 (Baixa 🟢)`) e atalhos rápidos (`📋 Copiar para IA`) sobre funções, classes e métodos em todas as 40 linguagens suportadas no workspace.
+- **CodeLens Dinâmico (novo na v2.8.0):** Exibe micro-métricas medidas no corpo completo da função — `MRCP: CCN · NLOC · Nesting · Params` (complexidade ciclomática, linhas lógicas, profundidade de aninhamento e parâmetros), com complexidade cognitiva, tokens e perdão granular `mrcp-forgive` no tooltip — e atalhos rápidos (`Copiar para IA`) sobre funções e métodos.
 - **Painel de Problemas ("Problems"):** Publica alertas de segurança e variáveis de ambiente ausentes no painel nativo do VS Code com realce no código.
 - **Status Bar Item:** Mostra o score consolidado no rodapé do editor (`$(shield) MRCP: A (94/100)`).
 
@@ -95,15 +104,15 @@ pnpm --filter mrcp-vscode compile
 # 2. Gerar o arquivo .vsix (utilizando vsce)
 cd apps/vscode
 npm run package
-# Gera: mrcp-vscode-2.7.6.vsix
+# Gera: mrcp-vscode-2.8.0.vsix
 ```
 
 Para instalar o arquivo `.vsix` gerado no VS Code ou Cursor:
 
 ```bash
-code --install-extension mrcp-vscode-2.7.6.vsix
+code --install-extension mrcp-vscode-2.8.0.vsix
 # ou no Cursor:
-cursor --install-extension mrcp-vscode-2.7.6.vsix
+cursor --install-extension mrcp-vscode-2.8.0.vsix
 ```
 
 ---

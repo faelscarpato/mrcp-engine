@@ -30,6 +30,10 @@ import {
   analyzeDocumentRepository,
   DocumentRepositoryAnalysis,
 } from "./document-analyzer.js";
+import {
+  detectDuplicateCodeInRepo,
+  DuplicateCodeReport,
+} from "./duplicate-detector.js";
 import { saveEndpointOutput, setCachedAnalysis } from "../cache.js";
 
 export interface FullSuiteOptions {
@@ -60,6 +64,7 @@ export const SUITE_STEPS = {
   documentation: "Docstring & API Reference Generation",
   sqlOrm: "SQL / ORM Schema Contract Analysis",
   documentIntel: "Document Intelligence & Knowledge Graph",
+  duplicateCode: "Duplicate Code & Clone Detection",
 } as const;
 
 export interface FullSuiteResult {
@@ -88,6 +93,8 @@ export interface FullSuiteResult {
     totalLinesOfCode: number | null;
     totalDocumentsAnalyzed: number | null;
     documentQualityScore: number | null;
+    duplicationPercentage: number | null;
+    totalCloneGroups: number | null;
     /** Etapas que não produziram os dados que estes campos resumem. */
     unavailableSteps: string[];
   };
@@ -106,6 +113,7 @@ export interface FullSuiteResult {
     documentation?: DocGeneratorResult;
     sqlOrmContract?: SqlOrmContractResult;
     documentIntelligence?: DocumentRepositoryAnalysis;
+    duplicateCode?: DuplicateCodeReport & { repoUrl: string };
   };
 }
 
@@ -180,7 +188,7 @@ export async function runFullRepositoryDiagnostic(
   reports.astGraph = astResult;
   const nodes = astResult?.analysis?.nodes ?? [];
 
-  // 2-13. Execução Paralela Concorrente Ultra-Rápida de todas as ferramentas de diagnóstico
+  // 2-14. Execução Paralela Concorrente Ultra-Rápida de todas as ferramentas de diagnóstico
   const [
     skillRes,
     healthRes,
@@ -194,6 +202,7 @@ export async function runFullRepositoryDiagnostic(
     docRes,
     sqlRes,
     docIntelRes,
+    duplicateRes,
   ] = await Promise.all([
     runStep(SUITE_STEPS.skillContracts, "skills_contract", async () =>
       nodes.length > 0 ? processRepositoryHotspots(nodes) : [],
@@ -239,6 +248,11 @@ export async function runFullRepositoryDiagnostic(
     runStep(SUITE_STEPS.documentIntel, "document_analyzer", async () =>
       analyzeDocumentRepository({ repoUrl, githubToken, maxFiles: 30 }),
     ),
+    // Clones rodam só aqui (e sob demanda na tool/rota própria), nunca dentro
+    // do analyze_repository básico: é a etapa que relê o conteúdo dos arquivos.
+    runStep(SUITE_STEPS.duplicateCode, "duplicate_code_detector", async () =>
+      detectDuplicateCodeInRepo(repoUrl, { githubToken }),
+    ),
   ]);
 
   if (skillRes) reports.skillContracts = skillRes;
@@ -253,6 +267,7 @@ export async function runFullRepositoryDiagnostic(
   if (docRes) reports.documentation = docRes;
   if (sqlRes) reports.sqlOrmContract = sqlRes;
   if (docIntelRes) reports.documentIntelligence = docIntelRes;
+  if (duplicateRes) reports.duplicateCode = duplicateRes;
 
   const totalDuration = Date.now() - startTime;
 
@@ -342,6 +357,23 @@ export async function runFullRepositoryDiagnostic(
   if (docScore === null && reports.documentIntelligence) {
     markUnavailable(SUITE_STEPS.documentIntel);
   }
+  // Etapa que rodou mas não leu nenhum arquivo não mediu duplicação: o 0%
+  // do relatório cru viraria "repositório sem clones" sem ter visto código.
+  const duplicateMeasured =
+    reports.duplicateCode !== undefined &&
+    reports.duplicateCode.totalFilesAnalyzed > 0;
+  const duplicationPercentage = duplicateMeasured
+    ? resolve(
+        reports.duplicateCode?.duplicationPercentage,
+        SUITE_STEPS.duplicateCode,
+      )
+    : resolve(null, SUITE_STEPS.duplicateCode);
+  const totalCloneGroups = duplicateMeasured
+    ? resolve(
+        reports.duplicateCode?.totalCloneGroups,
+        SUITE_STEPS.duplicateCode,
+      )
+    : resolve(null, SUITE_STEPS.duplicateCode);
 
   const executiveSummary = {
     maintainabilityIndex: mi,
@@ -360,6 +392,8 @@ export async function runFullRepositoryDiagnostic(
     totalLinesOfCode: totalLoc,
     totalDocumentsAnalyzed: totalDocs,
     documentQualityScore: docScore,
+    duplicationPercentage,
+    totalCloneGroups,
     unavailableSteps,
   };
 
@@ -429,6 +463,7 @@ function generateExecutiveDashboardMarkdown(
   const noDocIntel = unavailableReason(pipeline, SUITE_STEPS.documentIntel);
   const noAst = unavailableReason(pipeline, SUITE_STEPS.astGraph);
   const noSkills = unavailableReason(pipeline, SUITE_STEPS.skillContracts);
+  const noDuplicates = unavailableReason(pipeline, SUITE_STEPS.duplicateCode);
 
   const debt = summary.technicalDebtScore;
   const debtLabel =
@@ -474,6 +509,7 @@ function generateExecutiveDashboardMarkdown(
     `| **Variáveis de Ambiente** | **${summary.envVariablesCount === null ? noEnv : `${summary.envVariablesCount} variáveis`}** | ${summary.envVariablesCount === null ? noEnv : "Schema Zod tipado disponível"} |`,
     `| **Topologia de Monorepo** | **${summary.monorepoTool ?? noMonorepo}** | ${monorepoPackages === null || monorepoPackages === undefined ? noMonorepo : `${monorepoPackages} pacotes`} |`,
     `| **Base Documental & Conhecimento** | **${summary.totalDocumentsAnalyzed === null ? noDocIntel : `${summary.totalDocumentsAnalyzed} documentos`}** | ${summary.documentQualityScore === null ? `DQI ${noDocIntel}` : `DQI: **${summary.documentQualityScore}/100**`} |`,
+    `| **Código Duplicado (Clones)** | **${summary.duplicationPercentage === null ? noDuplicates : `${summary.duplicationPercentage}% duplicado`}** | ${summary.totalCloneGroups === null ? noDuplicates : `${summary.totalCloneGroups} grupo(s) de clones`} |`,
     ``,
     `---`,
     ``,
@@ -520,6 +556,9 @@ function generateExecutiveDashboardMarkdown(
   }
   for (const w of reports.testGaps?.warnings ?? []) {
     reportLimitations.push(`[Cobertura de Testes] ${w}`);
+  }
+  for (const lim of reports.duplicateCode?.limitations ?? []) {
+    reportLimitations.push(`[Código Duplicado] ${lim}`);
   }
 
   const failedSteps = pipeline.filter((p) => p.status !== "SUCCESS");
@@ -595,6 +634,43 @@ function generateExecutiveDashboardMarkdown(
     lines.push(`* Nenhum hotspot crítico detectado.`);
   } else {
     lines.push(`* ${noCodeHealth} — nenhum hotspot pôde ser calculado.`);
+  }
+
+  lines.push(``, `---`, ``, `## 👯 Código Duplicado (Clones)`, ``);
+  if (!reports.duplicateCode) {
+    lines.push(`* ⚪ ${noDuplicates} — nenhum clone pôde ser apurado.`);
+  } else if (reports.duplicateCode.totalFilesAnalyzed === 0) {
+    lines.push(
+      `* ⚪ ${noDuplicates} — nenhum arquivo de código foi lido; duplicação não medida.`,
+    );
+  } else if (reports.duplicateCode.clones.length === 0) {
+    lines.push(
+      `* ✅ Nenhum bloco duplicado acima dos limiares em ${reports.duplicateCode.totalFilesAnalyzed} arquivo(s) analisado(s) (${reports.duplicateCode.duplicationPercentage}% de duplicação).`,
+    );
+  } else {
+    lines.push(
+      `* **Duplicação:** ${reports.duplicateCode.duplicationPercentage}% (${reports.duplicateCode.duplicatedTokens.toLocaleString()}/${reports.duplicateCode.totalTokens.toLocaleString()} tokens) em ${reports.duplicateCode.totalFilesAnalyzed} arquivo(s); ${reports.duplicateCode.totalCloneGroups} grupo(s) de clones.`,
+      ``,
+    );
+    for (const clone of reports.duplicateCode.clones.slice(0, 5)) {
+      const occurrences = clone.occurrences
+        .slice(0, 4)
+        .map((o) => `\`${o.file}:${o.startLine}-${o.endLine}\``)
+        .join(" ↔ ");
+      const extra =
+        clone.occurrences.length > 4
+          ? ` (+${clone.occurrences.length - 4} ocorrência(s))`
+          : "";
+      lines.push(
+        `* **\`${clone.id}\`** (${clone.linesCount} linhas, impacto ${clone.impact}): ${occurrences}${extra}`,
+      );
+      if (clone.suggestion) lines.push(`  * ${clone.suggestion}`);
+    }
+    if (reports.duplicateCode.clones.length > 5) {
+      lines.push(
+        `* … e mais ${reports.duplicateCode.clones.length - 5} grupo(s) no relatório completo.`,
+      );
+    }
   }
 
   lines.push(``, `---`, ``, `## 🛡️ Alertas de Segurança & Conformidade`, ``);

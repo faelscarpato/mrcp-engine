@@ -109,4 +109,122 @@ describe("MRCP Code Health & Maintainability Index Suite", () => {
     expect(result.maintainabilityIndex).toBeGreaterThan(0);
     expect(result.summary.totalLinesOfCode).toBe(120);
   });
+  it("functionHotspots usa thresholds v2 e só métricas não perdoadas, sem mudar o MI", async () => {
+    const fileNode = {
+      id: "file:src/core/index.ts",
+      label: "index.ts",
+      kind: "file",
+      path: "src/core/index.ts",
+      loc: 400,
+      complexity: 20,
+    };
+    const fn = (name: string, complexity: number, functionData: object) => ({
+      id: `func:src/core/index.ts:${name}:1`,
+      label: name,
+      kind: "function",
+      path: "src/core/index.ts",
+      loc: 50,
+      complexity,
+      functionData: { line: 1, ...functionData },
+    });
+
+    // MI da fixture conhecida (1 arquivo, loc 400, complexidade 20).
+    cachedGraph.current = {
+      analysis: { nodes: [fileNode], edges: [] },
+    };
+    const baseline = await calculateCodeHealth({ repoUrl: "acme/real" });
+    expect(baseline.maintainabilityIndex).toBe(56);
+    expect(baseline.functionHotspots).toEqual([]);
+    expect(baseline.forgivenCount).toBe(0);
+
+    cachedGraph.current = {
+      analysis: {
+        nodes: [
+          fileNode,
+          fn("hot", 20, {
+            nloc: 150,
+            maxNestingDepth: 5,
+            parameterCount: 6,
+            cognitiveComplexity: 30,
+          }),
+          fn("forgivenAll", 30, {
+            nloc: 300,
+            maxNestingDepth: 9,
+            parameterCount: 9,
+            forgivenMetrics: ["all"],
+            forgivenReason: "gerado",
+          }),
+          fn("forgivenCcnOnly", 30, {
+            nloc: 10,
+            maxNestingDepth: 9,
+            parameterCount: 1,
+            forgivenMetrics: ["ccn"],
+          }),
+          fn("small", 2, { nloc: 5, maxNestingDepth: 1, parameterCount: 1 }),
+        ],
+        edges: [],
+      },
+    };
+    const result = await calculateCodeHealth({ repoUrl: "acme/real" });
+
+    // MI intacto: hotspot/perdão são leitura adicional, não fórmula nova.
+    expect(result.maintainabilityIndex).toBe(baseline.maintainabilityIndex);
+    expect(result.technicalDebtScore).toBe(baseline.technicalDebtScore);
+
+    const hotspots = result.functionHotspots ?? [];
+    expect(hotspots.map((h) => h.name)).toEqual(["forgivenCcnOnly", "hot"]);
+    expect(hotspots[0].violations).toEqual(["nesting"]);
+    expect(hotspots[1].violations).toEqual([
+      "ccn",
+      "nesting",
+      "params",
+      "nloc",
+    ]);
+
+    expect(result.forgivenCount).toBe(2);
+    expect(result.forgivenFunctions?.map((f) => f.name)).toEqual([
+      "forgivenAll",
+      "forgivenCcnOnly",
+    ]);
+  });
+
+  it("thresholds customizados mudam as violações sem quebrar chamadores", async () => {
+    cachedGraph.current = {
+      analysis: {
+        nodes: [
+          {
+            id: "file:src/a.ts",
+            label: "a.ts",
+            kind: "file",
+            path: "src/a.ts",
+            loc: 100,
+            complexity: 5,
+          },
+          {
+            id: "func:src/a.ts:f:1",
+            label: "f",
+            kind: "function",
+            path: "src/a.ts",
+            complexity: 20,
+            functionData: {
+              line: 1,
+              nloc: 50,
+              maxNestingDepth: 2,
+              parameterCount: 2,
+            },
+          },
+        ],
+        edges: [],
+      },
+    };
+
+    const strict = await calculateCodeHealth({ repoUrl: "acme/real" });
+    expect(strict.functionHotspots?.[0]?.violations).toEqual(["ccn"]);
+
+    const relaxed = await calculateCodeHealth({
+      repoUrl: "acme/real",
+      maxCcn: 25,
+    });
+    expect(relaxed.functionHotspots).toEqual([]);
+  });
 });

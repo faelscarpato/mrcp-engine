@@ -11,7 +11,7 @@ Para facilitar a instalação por usuários e desenvolvedores sem a necessidade 
 
 | Arquivo                                                                       | Versão  | Tamanho | Descrição                                                     |
 | :---------------------------------------------------------------------------- | :-----: | :-----: | :------------------------------------------------------------ |
-| 📥 **[`mrcp-chrome-extension-v2.6.1.zip`](mrcp-chrome-extension-v2.6.1.zip)** | `2.6.1` | ~387 KB | Pacote pré-empacotado da extensão Google Chrome (Manifest V3) |
+| 📥 **[`mrcp-chrome-extension-v2.8.0.zip`](mrcp-chrome-extension-v2.8.0.zip)** | `2.8.0` | ~311 KB | Pacote pré-empacotado da extensão Google Chrome (Manifest V3) |
 
 ---
 
@@ -50,8 +50,8 @@ A instalação leva menos de 1 minuto:
 
 ### Passo 1: Descompacte o arquivo ZIP
 
-1. Baixe ou acesse o arquivo [`mrcp-chrome-extension-v2.6.1.zip`](mrcp-chrome-extension-v2.6.1.zip) presente nesta pasta.
-2. Extraia o conteúdo do arquivo `.zip` para uma pasta de sua escolha (ex: `mrcp-chrome-extension-v2.6.1`).
+1. Baixe ou acesse o arquivo [`mrcp-chrome-extension-v2.8.0.zip`](mrcp-chrome-extension-v2.8.0.zip) presente nesta pasta.
+2. Extraia o conteúdo do arquivo `.zip` para uma pasta de sua escolha (ex: `mrcp-chrome-extension-v2.8.0`).
    > 💡 **Dica:** Certifique-se de que o arquivo `manifest.json` esteja diretamente na raiz da pasta extraída.
 
 ### Passo 2: Abra o gerenciador de extensões do Chrome
@@ -115,3 +115,11 @@ Por padrão, a extensão funciona imediatamente sem necessidade de chaves para r
 3. Clique em **Salvar Configurações**. Seus tokens ficam armazenados com segurança no `chrome.storage.local` do seu próprio navegador.
 
 ---
+
+## 🆕 Novidade na v2.8.0 — Micro-métricas por função
+
+A extensão agora mede cada função pelo corpo real (motor `engine/function-micro-metrics.js`, o mesmo do VS Code):
+
+- **CCN** (complexidade ciclomática contando `&&`, `||` e `??`), **NLOC**, **nesting**, **parâmetros** e **complexidade cognitiva** por função/método — sem vazar função aninhada para a externa.
+- **Supressão granular** via comentário `// mrcp-forgive[ccn, nesting]: motivo` (e `#lizard forgives`): perdoa só as métricas listadas, a função continua no grafo.
+- Side Panel mostra `CCN · NLOC · Nesting · Params` nos hotspots e no tooltip do grafo, ao lado dos KPIs que já existiam.

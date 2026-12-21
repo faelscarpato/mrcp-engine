@@ -34,6 +34,35 @@ async function runLocalAnalysis(repoUrl) {
   });
 }
 
+// Detector de duplicados roda local de verdade (core compilado), para alvo
+// local e remoto: nao ha fallback remoto nem resultado inventado. Sem o
+// build do core, o erro diz exatamente o que rodar.
+let duplicateDetectorPromise = null;
+function loadDuplicateDetector() {
+  if (!duplicateDetectorPromise) {
+    duplicateDetectorPromise =
+      import("../packages/core/dist/analysis/duplicate-detector.js").catch(
+        (e) => {
+          duplicateDetectorPromise = null;
+          throw new Error(
+            `Core local indisponivel (${e.message}). Rode: pnpm --filter @mrcp/core build`,
+          );
+        },
+      );
+  }
+  return duplicateDetectorPromise;
+}
+
+function optionalThresholdArg(args, key) {
+  const raw = args?.[key];
+  if (raw === undefined || raw === null) return {};
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    return { error: `'${key}' must be a positive number.` };
+  }
+  return { value };
+}
+
 function getCachedResult(repoUrl, type) {
   const cacheFile = path.join(process.cwd(), CACHE_FILE);
   if (fs.existsSync(cacheFile)) {
@@ -122,6 +151,45 @@ function formatResponseForAi(endpoint, data) {
     ].join("\n");
   }
 
+  // 2.1 Duplicate Code Detector
+  if (endpoint.includes("duplicate-code") || data.duplicate_code) {
+    const dup = data.duplicate_code || data;
+    const clones = Array.isArray(dup.clones) ? dup.clones : [];
+    const nd = "indisponível (não medido)";
+    const num = (v) => (v === null || v === undefined ? nd : v);
+    const lines = [
+      `### 👯 Duplicate Code: ${typeof dup.duplicationPercentage === "number" ? `${dup.duplicationPercentage}%` : nd} (${num(dup.totalCloneGroups)} clone groups, ${num(dup.totalFilesAnalyzed)} files, ${num(dup.duplicatedTokens)}/${num(dup.totalTokens)} tokens)`,
+      ``,
+    ];
+    if (clones.length > 0) {
+      for (const clone of clones.slice(0, 10)) {
+        const occ = (clone.occurrences || [])
+          .slice(0, 4)
+          .map((o) => `\`${o.file}:${o.startLine}-${o.endLine}\``)
+          .join(" ↔ ");
+        const extra =
+          (clone.occurrences || []).length > 4
+            ? ` (+${clone.occurrences.length - 4} more)`
+            : "";
+        lines.push(
+          `* \`${clone.id}\` (${num(clone.linesCount)} lines, impact ${num(clone.impact)}): ${occ}${extra}`,
+        );
+        if (clone.suggestion) lines.push(`  * ${clone.suggestion}`);
+      }
+      if (clones.length > 10) {
+        lines.push(`* … and ${clones.length - 10} more clone group(s).`);
+      }
+    } else {
+      lines.push(
+        dup.totalCloneGroups === 0
+          ? "* ✅ No duplicated blocks above the thresholds."
+          : `* ${nd} — no clones were reported.`,
+      );
+    }
+    for (const lim of dup.limitations || []) lines.push(`* ⚠️ ${lim}`);
+    return lines.join("\n");
+  }
+
   // 3. Code Health Scorer
   if (endpoint.includes("code-health") || data.code_health) {
     const ch = data.code_health || data;
@@ -141,6 +209,25 @@ function formatResponseForAi(endpoint, data) {
           `* \`${p.file}\` (Complexity: ${p.cyclomaticComplexity}, LOC: ${p.linesOfCode}) - Action: ${p.recommendedAction}`,
         );
       }
+    }
+    if (Array.isArray(ch.functionHotspots) && ch.functionHotspots.length > 0) {
+      lines.push(``, `**Function Hotspots (micro-metrics):**`);
+      for (const fn of ch.functionHotspots.slice(0, 5)) {
+        const name = fn.name || fn.functionName || fn.label || fn.id || "?";
+        const file = fn.file || fn.filePath || fn.path || "?";
+        const line = fn.line ?? fn.startLine;
+        const ccn = fn.ccn ?? fn.cyclomaticComplexity ?? fn.complexity;
+        const nesting = fn.maxNestingDepth ?? fn.nesting;
+        const params = fn.parameterCount ?? fn.params;
+        lines.push(
+          `* \`${name}\` in \`${file}${line === undefined ? "" : `:${line}`}\` (CCN ${num(ccn)}, nesting ${num(nesting)}, params ${num(params)}, NLOC ${num(fn.nloc)})`,
+        );
+      }
+    }
+    if (typeof ch.forgivenCount === "number") {
+      lines.push(
+        `* **Forgiven functions (mrcp-forgive):** ${ch.forgivenCount}`,
+      );
     }
     return lines.join("\n");
   }
@@ -413,12 +500,79 @@ export const MCP_HANDLERS = {
       repoUrl,
       "api_contract",
     ),
-  mrcp_code_metrics_health_scorer: (args, repoUrl) =>
-    handleGet(
-      `/api/code-health?repo=${encodeURIComponent(repoUrl)}`,
+  mrcp_code_metrics_health_scorer: (args, repoUrl) => {
+    const params = new URLSearchParams({ repo: repoUrl || "" });
+    let hasThresholds = false;
+    for (const key of ["maxCcn", "maxNesting", "maxParams"]) {
+      const { value, error } = optionalThresholdArg(args, key);
+      if (error) {
+        return {
+          content: [{ type: "text", text: `Error: ${error}` }],
+          isError: true,
+        };
+      }
+      if (value !== undefined) {
+        params.set(key, String(value));
+        hasThresholds = true;
+      }
+    }
+    // Cache local nao distingue limiares: com limiar, nao reusar nem gravar.
+    return handleGet(
+      `/api/code-health?${params.toString()}`,
       repoUrl,
-      "code_health",
-    ),
+      hasThresholds ? null : "code_health",
+    );
+  },
+  mrcp_duplicate_code_detector: async (args, repoUrl) => {
+    if (!repoUrl) {
+      return {
+        content: [
+          { type: "text", text: "Error: 'repo' parameter is required." },
+        ],
+        isError: true,
+      };
+    }
+    const minTokens = optionalThresholdArg(args, "minTokens");
+    const minLines = optionalThresholdArg(args, "minLines");
+    const maxClones = optionalThresholdArg(args, "maxClones");
+    const thresholdError = minTokens.error || minLines.error || maxClones.error;
+    if (thresholdError) {
+      return {
+        content: [{ type: "text", text: `Error: ${thresholdError}` }],
+        isError: true,
+      };
+    }
+    try {
+      const { detectDuplicateCodeInRepo } = await loadDuplicateDetector();
+      const result = await detectDuplicateCodeInRepo(repoUrl, {
+        minTokens: minTokens.value,
+        minLines: minLines.value,
+        maxClones: maxClones.value,
+        githubToken: process.env.GITHUB_TOKEN,
+      });
+      setCachedResult(repoUrl, "duplicate_code", result);
+      return {
+        content: [
+          {
+            type: "text",
+            text: formatResponseForAi("/api/duplicate-code", {
+              duplicate_code: result,
+            }),
+          },
+        ],
+      };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Error detecting duplicate code: ${error.message}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  },
   mrcp_env_secret_contract_validator: (args, repoUrl) =>
     handleGet(
       `/api/env-validator?repo=${encodeURIComponent(repoUrl)}`,

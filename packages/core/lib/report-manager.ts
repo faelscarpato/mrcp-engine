@@ -33,8 +33,32 @@ function ensureDirAndWrite(filePath: string, content: string): boolean {
 /**
  * Generates formatted Markdown for any endpoint result.
  */
-import { formatEndpointToMarkdown } from "./reports/endpoint-formatters.js";
-export { formatEndpointToMarkdown };
+import { formatEndpointToMarkdown as formatEndpointToMarkdownBase } from "./reports/endpoint-formatters.js";
+import { formatDuplicateCode } from "./reports/formatters/metrics-formatters.js";
+
+/**
+ * Markdown por endpoint. O detector de duplicados tem formatador próprio
+ * (tabela de clones); os demais endpoints seguem o dispatch existente.
+ */
+export function formatEndpointToMarkdown(
+  endpointName: string,
+  repoUrl: string,
+  data: any,
+): string {
+  if (endpointName === "duplicate_code_detector" || data?.duplicate_code) {
+    const header = [
+      `# 🧠 MRCP Engine - Relatório Técnico: \`duplicate_code_detector\``,
+      ``,
+      `**Alvo:** \`${repoUrl || "Local / Sessão Atual"}\`  `,
+      `**Gerado em:** ${new Date().toLocaleString()}  `,
+      ``,
+      `---`,
+      ``,
+    ].join("\n");
+    return formatDuplicateCode(header, data?.duplicate_code || data);
+  }
+  return formatEndpointToMarkdownBase(endpointName, repoUrl, data);
+}
 
 export function saveAllReportsLocally(
   endpointName: string,

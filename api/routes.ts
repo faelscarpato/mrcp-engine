@@ -45,6 +45,23 @@ function webToolErrorResponse(res: any, err: unknown) {
   });
 }
 
+/**
+ * Limiar opcional (query ou body): ausente = padrão do core; presente mas
+ * inválido = 400 explícito, nunca um padrão silencioso.
+ */
+function optionalPositiveParam(
+  req: any,
+  key: string,
+): { value?: number; error?: string } {
+  const raw = req.query?.[key] ?? req.body?.[key];
+  if (raw === undefined || raw === null || raw === "") return {};
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    return { error: `Parâmetro '${key}' deve ser um número positivo.` };
+  }
+  return { value };
+}
+
 export const routeHandlers: Record<
   string,
   (req: any, res: any) => Promise<any>
@@ -504,9 +521,24 @@ export const routeHandlers: Record<
       return res
         .status(400)
         .json({ status: "error", error_code: "MISSING_TARGET_URL" });
+    const maxCcn = optionalPositiveParam(req, "maxCcn");
+    const maxNesting = optionalPositiveParam(req, "maxNesting");
+    const maxParams = optionalPositiveParam(req, "maxParams");
+    const thresholdError = maxCcn.error || maxNesting.error || maxParams.error;
+    if (thresholdError)
+      return res.status(400).json({
+        status: "error",
+        error_code: "INVALID_THRESHOLD",
+        message: thresholdError,
+      });
     const { calculateCodeHealth } =
       await import("../packages/core/lib/analysis/code-health.js");
-    const result = await calculateCodeHealth({ repoUrl });
+    const result = await calculateCodeHealth({
+      repoUrl,
+      maxCcn: maxCcn.value,
+      maxNesting: maxNesting.value,
+      maxParams: maxParams.value,
+    });
     return sendFormattedResponse(
       req,
       res,
@@ -514,6 +546,54 @@ export const routeHandlers: Record<
       repoUrl,
       { status: "success", code_health: result },
     );
+  },
+
+  // 19.1 /api/duplicate-code (GET ou POST; repo/url + limiares opcionais;
+  // ?format=markdown via report-manager, padrão JSON)
+  "/api/duplicate-code": async (req, res) => {
+    const repoUrl =
+      req.query.repo ||
+      req.query.url ||
+      req.body?.repoUrl ||
+      req.body?.repo ||
+      req.body?.url;
+    if (!repoUrl)
+      return res
+        .status(400)
+        .json({ status: "error", error_code: "MISSING_TARGET_URL" });
+    const minTokens = optionalPositiveParam(req, "minTokens");
+    const minLines = optionalPositiveParam(req, "minLines");
+    const maxClones = optionalPositiveParam(req, "maxClones");
+    const thresholdError = minTokens.error || minLines.error || maxClones.error;
+    if (thresholdError)
+      return res.status(400).json({
+        status: "error",
+        error_code: "INVALID_THRESHOLD",
+        message: thresholdError,
+      });
+    try {
+      const { detectDuplicateCodeInRepo } =
+        await import("../packages/core/lib/analysis/duplicate-detector.js");
+      const result = await detectDuplicateCodeInRepo(repoUrl, {
+        minTokens: minTokens.value,
+        minLines: minLines.value,
+        maxClones: maxClones.value,
+        githubToken: process.env.GITHUB_TOKEN,
+      });
+      return sendFormattedResponse(
+        req,
+        res,
+        "duplicate_code_detector",
+        repoUrl,
+        { status: "success", duplicate_code: result },
+      );
+    } catch (err: any) {
+      return res.status(500).json({
+        status: "error",
+        error_code: "DUPLICATE_DETECTION_FAILED",
+        message: err?.message || "Erro ao detectar código duplicado.",
+      });
+    }
   },
 
   // 20. /api/env-validator

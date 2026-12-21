@@ -12,7 +12,7 @@ const AVAILABLE_TOOLS = [
   {
     id: "full_suite",
     endpoint: "full-suite",
-    name: "🚀 EXECUTAR SUÍTE COMPLETA (13 Ferramentas em Sequência)",
+    name: "🚀 EXECUTAR SUÍTE COMPLETA (14 Ferramentas em Sequência)",
     desc: "Diagnóstico estrutural total, AST, segurança, documentos, débito e contratos.",
     isSuite: true,
   },
@@ -87,6 +87,12 @@ const AVAILABLE_TOOLS = [
     endpoint: "sql-orm-contract",
     name: "🗄️  Contratos de Esquema SQL / ORM (Prisma, SQL, Drizzle)",
     desc: "Converte schemas de banco em tipagens TypeScript prontas.",
+  },
+  {
+    id: "duplicate_code_detector",
+    endpoint: "duplicate-code",
+    name: "👯  Detector de Código Duplicado (Clones Tipo 1/2)",
+    desc: "Blocos clonados por tokens normalizados (minTokens=70, minLines=6), ranking por impacto e sugestão de extração.",
   },
   {
     id: "skills_contract",

@@ -1,8 +1,153 @@
 import { runAnalysis } from "./pipeline.js";
 import { getCachedAnalysis } from "../cache.js";
+import { isMetricForgiven } from "./suppression-parser.js";
 
 export interface CodeHealthOptions {
   repoUrl: string;
+  /** Thresholds dos functionHotspots (só métricas não perdoadas contam). */
+  maxCcn?: number; // default 15
+  maxNesting?: number; // default 4
+  maxParams?: number; // default 5
+  maxNloc?: number; // default 100
+  /** Sem default: cognitivo só vira violação se o chamador pedir. */
+  maxCognitive?: number;
+}
+
+export interface FunctionHotspot {
+  id?: string;
+  name: string;
+  file: string;
+  line?: number;
+  endLine?: number;
+  cyclomaticComplexity: number | null;
+  nloc: number | null;
+  maxNestingDepth: number | null;
+  parameterCount: number | null;
+  cognitiveComplexity: number | null;
+  tokenCount: number | null;
+  /** Métricas acima do threshold e não perdoadas: ccn|nesting|params|nloc|cognitive. */
+  violations: string[];
+}
+
+export interface ForgivenFunction {
+  id?: string;
+  name: string;
+  file: string;
+  line?: number;
+  forgivenMetrics: string[];
+  forgivenReason?: string;
+}
+
+const FUNCTION_HOTSPOT_LIMIT = 10;
+
+function computeFunctionHotspots(
+  nodes: any[],
+  options: CodeHealthOptions,
+): {
+  functionHotspots: FunctionHotspot[];
+  forgivenFunctions: ForgivenFunction[];
+} {
+  const maxCcn = options.maxCcn ?? 15;
+  const maxNesting = options.maxNesting ?? 4;
+  const maxParams = options.maxParams ?? 5;
+  const maxNloc = options.maxNloc ?? 100;
+  const maxCognitive = options.maxCognitive;
+
+  const functionHotspots: FunctionHotspot[] = [];
+  const forgivenFunctions: ForgivenFunction[] = [];
+
+  for (const n of nodes) {
+    if (n.kind !== "function" && n.kind !== "method") continue;
+    // Nó sintético não descreve o repositório: fora de hotspot e de perdão.
+    if (n.synthetic === true) continue;
+
+    const fd = n.functionData ?? {};
+    const forgivenMetrics: string[] = Array.isArray(fd.forgivenMetrics)
+      ? fd.forgivenMetrics
+      : [];
+    if (forgivenMetrics.length > 0) {
+      forgivenFunctions.push({
+        id: n.id,
+        name: n.label ?? "unknown",
+        file: n.path ?? "unknown",
+        line: typeof fd.line === "number" ? fd.line : undefined,
+        forgivenMetrics,
+        ...(fd.forgivenReason ? { forgivenReason: fd.forgivenReason } : {}),
+      });
+    }
+
+    const num = (v: unknown): number | null =>
+      typeof v === "number" && Number.isFinite(v) ? v : null;
+    const ccn = num(n.complexity);
+    const nloc = num(fd.nloc);
+    const nesting = num(fd.maxNestingDepth);
+    const params =
+      num(fd.parameterCount) ??
+      (Array.isArray(fd.parameters) ? fd.parameters.length : null);
+    const cognitive = num(fd.cognitiveComplexity);
+
+    // Só métrica medida e não perdoada pode virar violação.
+    const violations: string[] = [];
+    if (
+      ccn !== null &&
+      ccn > maxCcn &&
+      !isMetricForgiven(forgivenMetrics, "ccn")
+    )
+      violations.push("ccn");
+    if (
+      nesting !== null &&
+      nesting > maxNesting &&
+      !isMetricForgiven(forgivenMetrics, "nesting")
+    )
+      violations.push("nesting");
+    if (
+      params !== null &&
+      params > maxParams &&
+      !isMetricForgiven(forgivenMetrics, "params")
+    )
+      violations.push("params");
+    if (
+      nloc !== null &&
+      nloc > maxNloc &&
+      !isMetricForgiven(forgivenMetrics, "nloc")
+    )
+      violations.push("nloc");
+    if (
+      maxCognitive !== undefined &&
+      cognitive !== null &&
+      cognitive > maxCognitive &&
+      !isMetricForgiven(forgivenMetrics, "cognitive")
+    )
+      violations.push("cognitive");
+
+    if (violations.length === 0) continue;
+
+    functionHotspots.push({
+      id: n.id,
+      name: n.label ?? "unknown",
+      file: n.path ?? "unknown",
+      line: typeof fd.line === "number" ? fd.line : undefined,
+      endLine: typeof fd.endLine === "number" ? fd.endLine : undefined,
+      cyclomaticComplexity: ccn,
+      nloc,
+      maxNestingDepth: nesting,
+      parameterCount: params,
+      cognitiveComplexity: cognitive,
+      tokenCount: num(fd.tokenCount),
+      violations,
+    });
+  }
+
+  functionHotspots.sort(
+    (a, b) =>
+      (b.cyclomaticComplexity ?? 0) - (a.cyclomaticComplexity ?? 0) ||
+      (b.nloc ?? 0) - (a.nloc ?? 0),
+  );
+
+  return {
+    functionHotspots: functionHotspots.slice(0, FUNCTION_HOTSPOT_LIMIT),
+    forgivenFunctions,
+  };
 }
 
 export interface RefactoringHotspot {
@@ -41,6 +186,11 @@ export interface CodeHealthResult {
     extreme: number | null; // %
   };
   topRefactoringPriorities: RefactoringHotspot[];
+  /** Funções acima dos thresholds (ccn>15, nesting>4, params>5, nloc>100). */
+  functionHotspots?: FunctionHotspot[];
+  /** Quantas funções têm supressão inline (transparência). */
+  forgivenCount?: number;
+  forgivenFunctions?: ForgivenFunction[];
   isApplicable: boolean;
   message?: string;
   /** Passos do cálculo que não puderam ser concluídos. */
@@ -91,6 +241,9 @@ export async function calculateCodeHealth(
         extreme: null,
       },
       topRefactoringPriorities: [],
+      functionHotspots: [],
+      forgivenCount: 0,
+      forgivenFunctions: [],
       isApplicable: false,
       message: `Nenhum arquivo de código foi encontrado para avaliar a saúde do repositório (${nodes.length} nós no grafo, ${fileNodesAll.length} nós de arquivo). O Maintainability Index não pode ser calculado — métrica ausente, não zero.`,
       limitations: [
@@ -312,6 +465,13 @@ export async function calculateCodeHealth(
     );
   }
 
+  // Hotspots por função não entram no MI (fórmula intacta): são leitura
+  // adicional sobre os nós de função já medidos no grafo.
+  const { functionHotspots, forgivenFunctions } = computeFunctionHotspots(
+    nodes,
+    options,
+  );
+
   return {
     repoUrl,
     maintainabilityIndex: normalizedMI,
@@ -338,6 +498,9 @@ export async function calculateCodeHealth(
       extreme: extPct,
     },
     topRefactoringPriorities,
+    functionHotspots,
+    forgivenCount: forgivenFunctions.length,
+    forgivenFunctions,
     // Há arquivos no grafo, então a etapa é aplicável; o que falta são as
     // métricas. A ausência fica em `limitations` e nos campos `null`, não em
     // um isApplicable falso que esconderia que o grafo existe.

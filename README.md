@@ -399,7 +399,7 @@ curl "https://mrcp-engine.vercel.app/api/code-health?repo=https://github.com/fac
 ## 🗺 Roadmap
 
 - [x] 13-tool diagnostic suite with parallel execution
-- [x] Native VS Code / Cursor / Windsurf extension published to Visual Studio Marketplace (v2.7.6 with dedicated PNG and SVG assets)
+- [x] Native VS Code / Cursor / Windsurf extension published to Visual Studio Marketplace (v2.8.0 with dedicated PNG and SVG assets)
 - [x] Document intelligence and schema extraction for non-code repositories
 - [x] Extended enterprise and universal grammars (40 Tree-sitter WebAssembly grammars integrated: Swift, C#, Kotlin, Apex, Pascal, VBA, SCL, Web3, etc.)
 - [ ] **v3**: Hybrid In-IDE Chat with smart model routing (BYOK + free tier proxies)

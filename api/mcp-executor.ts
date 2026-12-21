@@ -1,5 +1,26 @@
 import { saveEndpointOutput } from "../packages/core/lib/cache.js";
 
+/**
+ * Limiar opcional vindo do cliente MCP: ausente = padrão do core;
+ * presente mas inválido = erro explícito, nunca um padrão silencioso.
+ */
+function optionalThreshold(
+  args: any,
+  key: string,
+): { value?: number; error?: string } {
+  const raw = args?.[key];
+  if (raw === undefined || raw === null) return {};
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    return { error: `Error: '${key}' must be a positive number.` };
+  }
+  return { value };
+}
+
+function toolError(text: string) {
+  return { content: [{ type: "text", text }], isError: true };
+}
+
 export async function executeTool(toolName: string, args: any): Promise<any> {
   // Core Engine Tools
   if (toolName === "analyze_repository") {
@@ -495,21 +516,54 @@ export async function executeTool(toolName: string, args: any): Promise<any> {
   }
 
   if (toolName === "mrcp_code_metrics_health_scorer") {
+    const repoUrl = String(args?.repo || "");
+    if (!repoUrl) return toolError("Error: 'repo' parameter is required.");
+    const maxCcn = optionalThreshold(args, "maxCcn");
+    const maxNesting = optionalThreshold(args, "maxNesting");
+    const maxParams = optionalThreshold(args, "maxParams");
+    const thresholdError = maxCcn.error || maxNesting.error || maxParams.error;
+    if (thresholdError) return toolError(thresholdError);
     try {
       const { calculateCodeHealth } =
         await import("../packages/core/lib/analysis/code-health.js");
-      const result = await calculateCodeHealth({ repoUrl: args.repo });
-      saveEndpointOutput(toolName, args.repo || "local", result);
+      const result = await calculateCodeHealth({
+        repoUrl,
+        maxCcn: maxCcn.value,
+        maxNesting: maxNesting.value,
+        maxParams: maxParams.value,
+      });
+      saveEndpointOutput(toolName, repoUrl, result);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
     } catch (error: any) {
+      return toolError(`Error scoring code health: ${error.message}`);
+    }
+  }
+
+  if (toolName === "mrcp_duplicate_code_detector") {
+    const repoUrl = String(args?.repo || "");
+    if (!repoUrl) return toolError("Error: 'repo' parameter is required.");
+    const minTokens = optionalThreshold(args, "minTokens");
+    const minLines = optionalThreshold(args, "minLines");
+    const maxClones = optionalThreshold(args, "maxClones");
+    const thresholdError = minTokens.error || minLines.error || maxClones.error;
+    if (thresholdError) return toolError(thresholdError);
+    try {
+      const { detectDuplicateCodeInRepo } =
+        await import("../packages/core/lib/analysis/duplicate-detector.js");
+      const result = await detectDuplicateCodeInRepo(repoUrl, {
+        minTokens: minTokens.value,
+        minLines: minLines.value,
+        maxClones: maxClones.value,
+        githubToken: process.env.GITHUB_TOKEN,
+      });
+      saveEndpointOutput(toolName, repoUrl, result);
       return {
-        content: [
-          { type: "text", text: `Error scoring code health: ${error.message}` },
-        ],
-        isError: true,
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
+    } catch (error: any) {
+      return toolError(`Error detecting duplicate code: ${error.message}`);
     }
   }
 

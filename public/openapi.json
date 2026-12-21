@@ -35,8 +35,12 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "status": { "type": "string" },
-                    "analyzed_url": { "type": "string" },
+                    "status": {
+                      "type": "string"
+                    },
+                    "analyzed_url": {
+                      "type": "string"
+                    },
                     "architecture_summary": {
                       "type": "object",
                       "properties": {
@@ -63,6 +67,324 @@
           },
           "500": {
             "description": "Erro interno ao processar o repositório"
+          }
+        }
+      }
+    },
+    "/api/duplicate-code": {
+      "get": {
+        "summary": "Detectar Código Duplicado",
+        "operationId": "detectDuplicateCode",
+        "description": "Detecta blocos duplicados (clones Tipo 1/2) por tokens normalizados e rolling hash. Padrões: minTokens=70, minLines=6.",
+        "parameters": [
+          {
+            "name": "repo",
+            "in": "query",
+            "required": true,
+            "description": "URL do repositório no GitHub ou path local (servidor local). Alias: url.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minTokens",
+            "in": "query",
+            "required": false,
+            "description": "Janela mínima de tokens normalizados para um clone.",
+            "schema": {
+              "type": "integer",
+              "default": 70,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "minLines",
+            "in": "query",
+            "required": false,
+            "description": "Span mínimo de linhas de cada ocorrência.",
+            "schema": {
+              "type": "integer",
+              "default": 6,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "maxClones",
+            "in": "query",
+            "required": false,
+            "description": "Máximo de grupos de clones retornados.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "markdown retorna o relatório em Markdown; padrão JSON.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "markdown",
+                "md"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Relatório de código duplicado (JSON ou Markdown via ?format=markdown).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "duplicate_code": {
+                      "type": "object",
+                      "properties": {
+                        "repoUrl": {
+                          "type": "string"
+                        },
+                        "duplicationPercentage": {
+                          "type": "number"
+                        },
+                        "totalCloneGroups": {
+                          "type": "integer"
+                        },
+                        "totalFilesAnalyzed": {
+                          "type": "integer"
+                        },
+                        "totalTokens": {
+                          "type": "integer"
+                        },
+                        "duplicatedTokens": {
+                          "type": "integer"
+                        },
+                        "clones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "linesCount": {
+                                "type": "integer"
+                              },
+                              "tokenCount": {
+                                "type": "integer"
+                              },
+                              "occurrences": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "string"
+                                    },
+                                    "startLine": {
+                                      "type": "integer"
+                                    },
+                                    "endLine": {
+                                      "type": "integer"
+                                    },
+                                    "tokenCount": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                }
+                              },
+                              "impact": {
+                                "type": "number"
+                              },
+                              "suggestion": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "limitations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (alvo ausente ou limiar inválido)"
+          },
+          "500": {
+            "description": "Erro interno ao detectar código duplicado"
+          }
+        }
+      },
+      "post": {
+        "summary": "Detectar Código Duplicado",
+        "operationId": "detectDuplicateCodePost",
+        "description": "Mesmo detector via corpo JSON {repo|url, minTokens=70, minLines=6, maxClones, format}.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "repo"
+                ],
+                "properties": {
+                  "repo": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "minTokens": {
+                    "type": "integer",
+                    "default": 70,
+                    "minimum": 1
+                  },
+                  "minLines": {
+                    "type": "integer",
+                    "default": 6,
+                    "minimum": 1
+                  },
+                  "maxClones": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "json",
+                      "markdown",
+                      "md"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Relatório de código duplicado (JSON ou Markdown via ?format=markdown).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "duplicate_code": {
+                      "type": "object",
+                      "properties": {
+                        "repoUrl": {
+                          "type": "string"
+                        },
+                        "duplicationPercentage": {
+                          "type": "number"
+                        },
+                        "totalCloneGroups": {
+                          "type": "integer"
+                        },
+                        "totalFilesAnalyzed": {
+                          "type": "integer"
+                        },
+                        "totalTokens": {
+                          "type": "integer"
+                        },
+                        "duplicatedTokens": {
+                          "type": "integer"
+                        },
+                        "clones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "linesCount": {
+                                "type": "integer"
+                              },
+                              "tokenCount": {
+                                "type": "integer"
+                              },
+                              "occurrences": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "string"
+                                    },
+                                    "startLine": {
+                                      "type": "integer"
+                                    },
+                                    "endLine": {
+                                      "type": "integer"
+                                    },
+                                    "tokenCount": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                }
+                              },
+                              "impact": {
+                                "type": "number"
+                              },
+                              "suggestion": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "limitations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (alvo ausente ou limiar inválido)"
+          },
+          "500": {
+            "description": "Erro interno ao detectar código duplicado"
           }
         }
       }

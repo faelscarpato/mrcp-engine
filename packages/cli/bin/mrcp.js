@@ -5,12 +5,15 @@
  *
  * Modos de uso:
  *   npx mrcp-engine https://github.com/user/repo   → Analisa e salva mrcp-analysis.json
+ *   npx mrcp-engine duplicates <repo|path> [--min-tokens 70] [--min-lines 6] [--max-clones N] [--json] [--out <arquivo.json>] [--no-save]
+ *                                                   → Detector de código duplicado (clones); salva
+ *                                                     reports/mrcp-duplicates.json salvo --no-save
  *   npx mrcp-engine setup                           → Auto-configura MCP nas IDEs instaladas
  *   npx mrcp-engine (sem args)                      → Inicia servidor MCP local (stdio)
  */
 
 import { createRequire } from "module";
-import { writeFileSync, readFileSync, existsSync } from "fs";
+import { writeFileSync, readFileSync, existsSync, mkdirSync } from "fs";
 import { join, resolve, dirname } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { createInterface } from "readline";
@@ -39,6 +42,144 @@ if (args[0] === "auto" || args[0] === "autonomous") {
   child.on("exit", (code) => {
     process.exit(code ?? 0);
   });
+}
+
+// ─────────────────────────────────────────────
+//  Modo 0.1: Detector de código duplicado (clones)
+//  Alvo local roda o core compilado aqui; alvo remoto usa /api/duplicate-code.
+// ─────────────────────────────────────────────
+else if (args[0] === "duplicates" || args[0] === "duplicate-code") {
+  const repoUrl = args[1] || "";
+  if (!repoUrl || repoUrl.startsWith("-")) {
+    console.error(
+      "❌ Erro: alvo (path local ou URL do repositório) é obrigatório.",
+    );
+    console.error(
+      "   Exemplo: npx mrcp-engine duplicates . --min-tokens 70 --min-lines 6",
+    );
+    process.exit(1);
+  }
+  const flagMap = {
+    "--min-tokens": "minTokens",
+    "--min-lines": "minLines",
+    "--max-clones": "maxClones",
+  };
+  const options = {};
+  for (let i = 2; i < args.length; i++) {
+    const [flag, inlineValue] = args[i].split("=", 2);
+    const key = flagMap[flag];
+    if (!key) continue;
+    const raw = inlineValue !== undefined ? inlineValue : args[++i];
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) {
+      console.error(
+        `❌ Erro: ${flag} deve ser um número positivo (recebido: ${raw ?? "nada"}).`,
+      );
+      process.exit(1);
+    }
+    options[key] = Math.floor(value);
+  }
+  const asJson = args.includes("--json");
+  const noSave = args.includes("--no-save");
+  const isRemote = /^https?:\/\//.test(repoUrl);
+
+  try {
+    let result;
+    if (isRemote) {
+      const query = new URLSearchParams({ repo: repoUrl });
+      for (const [key, value] of Object.entries(options)) {
+        query.set(key, String(value));
+      }
+      const response = await fetch(
+        `${MRCP_API_BASE}/api/duplicate-code?${query.toString()}`,
+      );
+      const data = await response.json();
+      if (!response.ok || data.status === "error") {
+        console.error(
+          `❌ Erro da API (HTTP ${response.status}): ${data.message || data.error_code || "erro desconhecido"}`,
+        );
+        process.exit(1);
+      }
+      result = data.duplicate_code || data;
+    } else {
+      const { detectDuplicateCodeInRepo } =
+        await import("@mrcp/core/analysis/duplicate-detector").catch((e) => {
+          throw new Error(
+            `Core local indisponivel (${e.message}). Rode: pnpm --filter @mrcp/core build`,
+          );
+        });
+      result = await detectDuplicateCodeInRepo(repoUrl, {
+        ...options,
+        githubToken: process.env.GITHUB_TOKEN,
+      });
+    }
+
+    if (asJson) {
+      process.stdout.write(`${JSON.stringify(result)}\n`);
+    } else {
+      console.log(
+        `\n👯 Código duplicado: ${result.duplicationPercentage}% (${result.duplicatedTokens}/${result.totalTokens} tokens) — ${result.totalCloneGroups} grupo(s) em ${result.totalFilesAnalyzed} arquivo(s)`,
+      );
+      for (const clone of (result.clones || []).slice(0, 10)) {
+        const occ = (clone.occurrences || [])
+          .slice(0, 4)
+          .map((o) => `${o.file}:${o.startLine}-${o.endLine}`)
+          .join(" ↔ ");
+        const extra =
+          (clone.occurrences || []).length > 4
+            ? ` (+${clone.occurrences.length - 4} ocorrência(s))`
+            : "";
+        console.log(
+          `   ${clone.id} (${clone.linesCount} linhas, impacto ${clone.impact}): ${occ}${extra}`,
+        );
+        if (clone.suggestion) console.log(`      ${clone.suggestion}`);
+      }
+      if ((result.clones || []).length > 10) {
+        console.log(`   … e mais ${result.clones.length - 10} grupo(s).`);
+      }
+      for (const lim of result.limitations || []) {
+        console.log(`   ⚠️  ${lim}`);
+      }
+    }
+
+    // Relatório completo em arquivo próprio (não sobrescreve o
+    // mrcp-analysis.json da suíte): reports/mrcp-duplicates.json + cópia
+    // na raiz, ou só no caminho de --out. Com --json, o caminho vai para
+    // stderr para o stdout continuar sendo só JSON.
+    if (!noSave) {
+      let outArg = null;
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === "--out") outArg = args[i + 1] || null;
+        else if (args[i].startsWith("--out=")) outArg = args[i].slice(6) || null;
+      }
+      const json = JSON.stringify({ duplicate_code: result }, null, 2);
+      const paths = [];
+      if (outArg) {
+        const target = resolve(process.cwd(), outArg);
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, json, "utf-8");
+        paths.push(target);
+      } else {
+        const reportsDir = join(process.cwd(), "reports");
+        mkdirSync(reportsDir, { recursive: true });
+        const inReports = join(reportsDir, "mrcp-duplicates.json");
+        const inRoot = join(process.cwd(), "mrcp-duplicates.json");
+        writeFileSync(inReports, json, "utf-8");
+        writeFileSync(inRoot, json, "utf-8");
+        paths.push(inReports, inRoot);
+      }
+      for (const p of paths) {
+        if (asJson) console.error(`✅ Relatório salvo em: ${p}`);
+        else console.log(`\n✅ Relatório salvo em: ${p}`);
+      }
+    } else if (!asJson) {
+      console.log(`\n(--no-save: nenhum arquivo gravado)`);
+    }
+    process.exit(0);
+  } catch (err) {
+    console.error(`\n❌ Erro no detector de duplicados: ${err.message}`);
+    process.exit(1);
+  }
 }
 
 // ─────────────────────────────────────────────

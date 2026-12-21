@@ -29,10 +29,7 @@ import {
   extractFunctionCalls,
   type ExtractedFunction,
 } from "./parsers/functions.js";
-import {
-  extractFunctionsWithTreeSitter,
-  extractImportsWithTreeSitter,
-} from "./parsers/tree-sitter.js";
+import { extractImportsWithTreeSitter } from "./parsers/tree-sitter.js";
 import {
   detectCycles,
   computeAdvancedMetrics,
@@ -137,22 +134,14 @@ export async function buildGraph(files: FileEntry[]): Promise<PartialAnalysis> {
 
     const lang = detectLanguage(f.path) || "";
 
-    // Try Tree-sitter first for accurate AST-based extraction
-    let functions: ExtractedFunction[];
-    try {
-      const tsRes = await extractFunctionsWithTreeSitter(
-        f.path,
-        f.content,
-        lang,
-      );
-      functions = Array.isArray(tsRes) ? tsRes : (tsRes?.functions ?? []);
-      if (!functions.length) {
-        functions = await extractFunctionsFromCode(f.path, f.content, lang);
-      }
-    } catch {
-      // Fallback to regex-based extraction
-      functions = await extractFunctionsFromCode(f.path, f.content, lang);
-    }
+    // Uma extração só: extractFunctionsFromCode já tenta tree-sitter
+    // primeiro e cai para o fallback regex. Chamar os dois aqui extraía
+    // cada arquivo duas vezes (e o fallback retentava o tree-sitter).
+    const functions: ExtractedFunction[] = await extractFunctionsFromCode(
+      f.path,
+      f.content,
+      lang,
+    );
 
     const funcNodes = functionsToNodes(functions);
 

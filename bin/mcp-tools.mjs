@@ -39,7 +39,7 @@ export const MCP_TOOLS = [
   {
     name: "mrcp_run_full_repository_suite",
     description:
-      "Runs all 12 repository intelligence tools in a single automated pipeline (AST Graph, Skills Contracts, Code Health, Security Audit, Architecture Drift, Test Gaps, Dead Code, Env Validator, API Contracts, Monorepo Topology, Docstrings, SQL Schema).",
+      "Runs all 14 repository intelligence tools in a single automated pipeline (AST Graph, Skills Contracts, Code Health, Security Audit, Architecture Drift, Test Gaps, Dead Code, Env Validator, API Contracts, Monorepo Topology, Docstrings, SQL Schema, Document Intelligence, Duplicate Code).",
     inputSchema: {
       type: "object",
       properties: {
@@ -242,6 +242,52 @@ export const MCP_TOOLS = [
         repo: {
           type: "string",
           description: "Full URL of the GitHub repository",
+        },
+        maxCcn: {
+          type: "number",
+          description:
+            "Optional cyclomatic-complexity threshold for function hotspots",
+        },
+        maxNesting: {
+          type: "number",
+          description:
+            "Optional max nesting-depth threshold for function hotspots",
+        },
+        maxParams: {
+          type: "number",
+          description:
+            "Optional parameter-count threshold for function hotspots",
+        },
+      },
+      required: ["repo"],
+    },
+  },
+  {
+    name: "mrcp_duplicate_code_detector",
+    description:
+      "[Category: Predictive & Security Engineering] Detects duplicated code blocks (Type-1/Type-2 clones) across the repository using normalized token sequences and rolling hashes. Returns duplication percentage, clone groups with file/line occurrences ranked by impact, and extraction suggestions. Runs on demand; it is not part of the basic analyze_repository graph.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        repo: {
+          type: "string",
+          description: "Full URL or path of the repository",
+        },
+        minTokens: {
+          type: "integer",
+          default: 70,
+          description:
+            "Optional minimum normalized-token window for a clone block (default: 70)",
+        },
+        minLines: {
+          type: "integer",
+          default: 6,
+          description:
+            "Optional minimum line span for a clone block (default: 6)",
+        },
+        maxClones: {
+          type: "integer",
+          description: "Optional maximum number of clone groups to return",
         },
       },
       required: ["repo"],

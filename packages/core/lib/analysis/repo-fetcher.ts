@@ -26,6 +26,65 @@ export interface FetchedFile {
 
 const fileContentCache = new Map<string, FetchedFile>();
 
+// Branch padrão resolvida via API (cache por repo, com promessa em voo
+// para não disparar N chamadas iguais em buscas paralelas).
+const defaultBranchCache = new Map<string, Promise<string | null>>();
+
+function resolveDefaultBranch(
+  owner: string,
+  repo: string,
+  githubToken?: string,
+): Promise<string | null> {
+  const key = `${owner}/${repo}`;
+  const cached = defaultBranchCache.get(key);
+  if (cached) return cached;
+
+  const promise = (async (): Promise<string | null> => {
+    try {
+      const headers: Record<string, string> = {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      };
+      const token = githubToken || process.env.GITHUB_TOKEN;
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetchWithTimeout(
+        `https://api.github.com/repos/${owner}/${repo}`,
+        { headers },
+        8000,
+      );
+      if (!res.ok) return null;
+      const data: any = await res.json();
+      return typeof data?.default_branch === "string" && data.default_branch
+        ? data.default_branch
+        : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  defaultBranchCache.set(key, promise);
+  // Falha não fica cacheada para sempre: próxima chamada tenta de novo.
+  void promise.then((branch) => {
+    if (!branch && defaultBranchCache.get(key) === promise) {
+      defaultBranchCache.delete(key);
+    }
+  });
+  return promise;
+}
+
+/** Branch padrão primeiro, depois o fallback clássico, sem repetir. */
+async function branchCandidates(
+  owner: string,
+  repo: string,
+  githubToken?: string,
+): Promise<string[]> {
+  const fallback = ["main", "master", "develop"];
+  const defaultBranch = await resolveDefaultBranch(owner, repo, githubToken);
+  return defaultBranch
+    ? [defaultBranch, ...fallback.filter((b) => b !== defaultBranch)]
+    : fallback;
+}
+
 export async function fetchRepoBuffer(
   repoUrl: string,
   filePath: string,
@@ -103,7 +162,7 @@ export async function fetchRepoFile(
   // 2. GitHub repository
   if (parsed.targetType === "github") {
     const { owner, repo } = parsed;
-    const branches = ["main", "master", "develop"];
+    const branches = await branchCandidates(owner, repo, githubToken);
     const headers: Record<string, string> = {};
     if (githubToken || process.env.GITHUB_TOKEN) {
       headers.Authorization = `Bearer ${githubToken || process.env.GITHUB_TOKEN}`;
@@ -189,7 +248,7 @@ export async function findRepoFiles(
   // GitHub
   if (parsed.targetType === "github") {
     const { owner, repo } = parsed;
-    const branches = ["main", "master"];
+    const branches = await branchCandidates(owner, repo, githubToken);
     const headers: Record<string, string> = {
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",

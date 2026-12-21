@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-20
+
+### Added
+
+- Per-function micro-metrics measured in the parser (CCN counting `&&`/`||`/`??`, cognitive complexity, NLOC, nesting depth, parameter and token counts), with no nested-function leakage.
+- Granular suppression: `// mrcp-forgive[ccn, nesting]: reason` and `#lizard forgives` forgive only the listed metrics.
+- Duplicate code detector (normalized Type-1/Type-2 clones) exposed via MCP tool `mrcp_duplicate_code_detector`, REST `/api/duplicate-code`, CLI `duplicates` command (saving `reports/mrcp-duplicates.json`) and the full suite.
+- Code health function hotspots (`functionHotspots`, `forgivenCount`, `forgivenFunctions`) with the Maintainability Index formula unchanged.
+- Delta Gate: stable function keys, ratchet baseline at `.mrcp/gatekeeper-baseline.json`, and regression blocking in the Gatekeeper.
+- VS Code CodeLens with real body metrics (`MRCP: CCN · NLOC · Nesting · Params`) and the same micro-metrics engine in the Chrome extension side panel (source now versioned in `mrcp-chrome-extension/`).
+
 ## [2.7.6] - 2026-10-23
 
 ### Added

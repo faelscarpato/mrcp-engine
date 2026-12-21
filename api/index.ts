@@ -5,7 +5,14 @@ import path from "path";
 
 /** Extrai o alvo do pedido, independente do formato (query ou body). */
 function extractTarget(req: any): string | undefined {
-  return req?.query?.repo || req?.body?.repoUrl || req?.body?.repo || undefined;
+  return (
+    req?.query?.repo ||
+    req?.query?.url ||
+    req?.body?.repoUrl ||
+    req?.body?.repo ||
+    req?.body?.url ||
+    undefined
+  );
 }
 
 /**

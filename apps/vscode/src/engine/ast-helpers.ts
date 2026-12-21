@@ -1,3 +1,8 @@
+import {
+  computeBraceFunctionMetrics,
+  computeExpressionFunctionMetrics,
+} from "./function-micro-metrics";
+
 export const CODE_EXTENSIONS = new Set([
   ".ts",
   ".tsx",
@@ -381,27 +386,24 @@ export function parseTypedParameters(
   });
 }
 
+/**
+ * Compatibilidade: complexidade do corpo real via motor de micro-métricas.
+ * `startIndex` é o índice logo após o `{` do corpo (ou após `=>` em arrow
+ * com corpo-expressão). A contagem antiga por regex incluía `?.` e contava
+ * `??` duas vezes; esta delega para o lexer de function-micro-metrics.
+ */
 export function calculateFunctionBodyComplexity(
   content: string,
   startIndex: number,
 ): number {
-  let openBraces = 1;
-  let endIndex = startIndex;
-
-  for (let i = startIndex; i < content.length; i++) {
-    if (content[i] === "{") openBraces++;
-    else if (content[i] === "}") {
-      openBraces--;
-      if (openBraces === 0) {
-        endIndex = i;
-        break;
-      }
-    }
+  if (content[startIndex - 1] === "{") {
+    return computeBraceFunctionMetrics(content, {
+      declarationIndex: startIndex - 1,
+      bodyOpenBraceIndex: startIndex - 1,
+    }).complexity;
   }
-
-  const body = content.substring(startIndex, endIndex);
-  const branches = body.match(
-    /\b(if|else\s+if|for|while|case|catch)\b|\?|&&|\|\||\?\?/g,
-  );
-  return (branches ? branches.length : 0) + 1;
+  return computeExpressionFunctionMetrics(content, {
+    declarationIndex: startIndex,
+    bodyStartIndex: startIndex,
+  }).complexity;
 }

@@ -20,6 +20,10 @@ export default defineConfig({
         import.meta.dirname,
         "packages/core/lib/analysis/architecture-drift.ts",
       ),
+      "@mrcp/core/analysis/duplicate-detector": path.resolve(
+        import.meta.dirname,
+        "packages/core/lib/analysis/duplicate-detector.ts",
+      ),
       "@mrcp/core": path.resolve(
         import.meta.dirname,
         "packages/core/lib/analysis/pipeline.ts",
