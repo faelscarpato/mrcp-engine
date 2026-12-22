@@ -35,10 +35,23 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MrcpCodeLensProvider = void 0;
 const vscode = __importStar(require("vscode"));
+const path = __importStar(require("path"));
+const ast_extractors_1 = require("../engine/ast-extractors");
+/**
+ * CodeLens de micro-métricas por função (Fase 5).
+ *
+ * Fonte da métrica: símbolos analisados do próprio documento pelo motor local
+ * (`extractTypedAstSymbols`), que mede o corpo completo da função — não mais
+ * a contagem de tokens da linha da declaração. Calcular direto no documento
+ * funciona sem dashboard/suite aberto e nunca mostra métrica velha de uma
+ * análise anterior; `currentResult` continua aceito via `update()` para
+ * compatibilidade com quem já chama, mas não é a fonte do lens.
+ */
 class MrcpCodeLensProvider {
     _onDidChangeCodeLenses = new vscode.EventEmitter();
     onDidChangeCodeLenses = this._onDidChangeCodeLenses.event;
     currentResult;
+    cache = new Map();
     constructor() {
         vscode.workspace.onDidChangeConfiguration(() => {
             this._onDidChangeCodeLenses.fire();
@@ -48,42 +61,62 @@ class MrcpCodeLensProvider {
         this.currentResult = result;
         this._onDidChangeCodeLenses.fire();
     }
+    symbolsFor(document) {
+        const key = document.uri.toString();
+        const cached = this.cache.get(key);
+        if (cached && cached.version === document.version) {
+            return cached.symbols;
+        }
+        const ext = path.extname(document.fileName).toLowerCase();
+        let symbols = [];
+        try {
+            symbols = (0, ast_extractors_1.extractTypedAstSymbols)(document.getText(), document.fileName, ext, false, new Set()).filter((s) => (s.kind === "function" || s.kind === "method") &&
+                s.nloc !== undefined &&
+                s.maxNestingDepth !== undefined);
+        }
+        catch {
+            symbols = [];
+        }
+        this.cache.set(key, { version: document.version, symbols });
+        return symbols;
+    }
     provideCodeLenses(document, token) {
         const config = vscode.workspace.getConfiguration("mrcp");
         if (!config.get("enableCodeLens", true)) {
             return [];
         }
+        if (token.isCancellationRequested) {
+            return [];
+        }
         const codeLenses = [];
-        const text = document.getText();
-        const lines = text.split("\n");
-        // Quick regex for functions & classes
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i];
-            const fnMatch = line.match(/(?:export\s+)?(?:async\s+)?function\s+([a-zA-Z0-9_$]+)/) ||
-                line.match(/(?:export\s+)?(?:const|let)\s+([a-zA-Z0-9_$]+)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>/) ||
-                line.match(/(?:export\s+)?class\s+([a-zA-Z0-9_$]+)/);
-            if (fnMatch &&
-                fnMatch[1] &&
-                !["if", "for", "while", "switch"].includes(fnMatch[1])) {
-                const symName = fnMatch[1];
-                const range = new vscode.Range(i, 0, i, line.length);
-                // Approximate complexity
-                const complexityTokens = line.match(/\b(if|for|while|case|catch)\b|\?|&&|\|\|/g);
-                const comp = (complexityTokens?.length || 0) + 1;
-                const compLabel = comp > 10 ? "Alta 🔴" : comp > 5 ? "Média 🟡" : "Baixa 🟢";
-                // 1. Complexity lens
-                codeLenses.push(new vscode.CodeLens(range, {
-                    title: `⚡ MRCP: Complexidade ${comp} (${compLabel})`,
-                    command: "mrcp.openDashboard",
-                    tooltip: `Complexidade ciclomática estimada: ${comp}`,
-                }));
-                // 2. AI Copy Signature lens
-                codeLenses.push(new vscode.CodeLens(range, {
-                    title: `📋 Copiar para IA`,
-                    command: "mrcp.copyFileContext",
-                    tooltip: `Copia a assinatura e contexto deste arquivo para prompt de IA`,
-                }));
-            }
+        const lines = document.getText().split("\n");
+        for (const sym of this.symbolsFor(document)) {
+            const lineIdx = sym.line - 1;
+            if (lineIdx < 0 || lineIdx >= lines.length)
+                continue;
+            const range = new vscode.Range(lineIdx, 0, lineIdx, lines[lineIdx].length);
+            const params = sym.parameterCount ?? sym.parameters?.length ?? 0;
+            const forgiven = sym.forgivenMetrics && sym.forgivenMetrics.length > 0
+                ? ` · perdoada (${sym.forgivenMetrics.join(", ")})`
+                : "";
+            codeLenses.push(new vscode.CodeLens(range, {
+                title: `MRCP: CCN ${sym.complexity} · NLOC ${sym.nloc} · ` +
+                    `Nesting ${sym.maxNestingDepth} · Params ${params}${forgiven}`,
+                command: "mrcp.openDashboard",
+                tooltip: [
+                    `${sym.name} — linhas ${sym.line}–${sym.endLine ?? sym.line}`,
+                    `Cognitive: ${sym.cognitiveComplexity ?? "não medido"} · Tokens: ${sym.tokenCount ?? "não medido"}`,
+                    sym.forgivenReason ? `Perdão: ${sym.forgivenReason}` : undefined,
+                    sym.complexityDetails.limitation,
+                ]
+                    .filter(Boolean)
+                    .join("\n"),
+            }));
+            codeLenses.push(new vscode.CodeLens(range, {
+                title: "Copiar para IA",
+                command: "mrcp.copyFileContext",
+                tooltip: "Copia a assinatura e contexto deste arquivo para prompt de IA",
+            }));
         }
         return codeLenses;
     }
