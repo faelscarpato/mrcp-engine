@@ -23,9 +23,18 @@ beforeAll(() => {
   fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), "mrcp-pulse-fixture-"));
   fs.mkdirSync(path.join(fixtureDir, "server"), { recursive: true });
   fs.mkdirSync(path.join(fixtureDir, "src/components"), { recursive: true });
-  fs.writeFileSync(path.join(fixtureDir, "server/midia.mjs"), "export function midia() { return 1; }\n");
-  fs.writeFileSync(path.join(fixtureDir, "server/midia.test.ts"), "import { describe, it, expect } from 'vitest';\ndescribe('midia', () => { it('ok', () => expect(1).toBe(1)); });\n");
-  fs.writeFileSync(path.join(fixtureDir, "server/ia-custos.mjs"), "export function custo() { return 2; }\n");
+  fs.writeFileSync(
+    path.join(fixtureDir, "server/midia.mjs"),
+    "export function midia() { return 1; }\n",
+  );
+  fs.writeFileSync(
+    path.join(fixtureDir, "server/midia.test.ts"),
+    "import { describe, it, expect } from 'vitest';\ndescribe('midia', () => { it('ok', () => expect(1).toBe(1)); });\n",
+  );
+  fs.writeFileSync(
+    path.join(fixtureDir, "server/ia-custos.mjs"),
+    "export function custo() { return 2; }\n",
+  );
   fs.writeFileSync(
     path.join(fixtureDir, "server/routes-admin.mjs"),
     [
@@ -47,7 +56,24 @@ beforeAll(() => {
       "export interface ZebraProps { config: ZebraConfig; onClose: () => void }",
     ].join("\n"),
   );
-  for (const letter of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P"]) {
+  for (const letter of [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+  ]) {
     fs.writeFileSync(
       path.join(fixtureDir, `src/components/${letter}Panel.tsx`),
       `export interface ${letter}Props { value: string }\n`,
@@ -60,8 +86,12 @@ describe("MRCP 2.9.0 recognizers (Pulse evidence)", () => {
     expect(isTestFilePath("server/midia.test.ts")).toBe(true);
     expect(isTestFilePath("src/App.spec.tsx")).toBe(true);
     expect(isTestFilePath("pkg/main_test.go")).toBe(true);
-    expect(hasSiblingTest("server/midia.mjs", new Set(["server/midia.test.ts"]))).toBe(true);
-    expect(hasSiblingTest("server/ia-custos.mjs", new Set(["server/midia.test.ts"]))).toBe(false);
+    expect(
+      hasSiblingTest("server/midia.mjs", new Set(["server/midia.test.ts"])),
+    ).toBe(true);
+    expect(
+      hasSiblingTest("server/ia-custos.mjs", new Set(["server/midia.test.ts"])),
+    ).toBe(false);
   });
 
   it("sanitizes hyphenated module names into valid identifiers", () => {
@@ -80,7 +110,9 @@ describe("MRCP 2.9.0 recognizers (Pulse evidence)", () => {
   });
 
   it("marks truly unterminated signatures as truncated", () => {
-    const sigs = extractBalancedTypeSignatures("export type Broken = {\n  id: string;\n");
+    const sigs = extractBalancedTypeSignatures(
+      "export type Broken = {\n  id: string;\n",
+    );
     expect(sigs[0].truncated).toBe(true);
     expect(sigs[0].signatureCode).toContain("truncada");
   });
@@ -90,8 +122,12 @@ describe("MRCP 2.9.0 recognizers (Pulse evidence)", () => {
       "app.get('/api/a', h); router.post('/api/b/:id', h); if (pathname === '/api/c' && req.method === 'DELETE') h();",
     );
     expect(routes.map((r) => `${r.method} ${r.path}`)).toContain("GET /api/a");
-    expect(routes.map((r) => `${r.method} ${r.path}`)).toContain("POST /api/b/{id}");
-    expect(routes.map((r) => `${r.method} ${r.path}`)).toContain("DELETE /api/c");
+    expect(routes.map((r) => `${r.method} ${r.path}`)).toContain(
+      "POST /api/b/{id}",
+    );
+    expect(routes.map((r) => `${r.method} ${r.path}`)).toContain(
+      "DELETE /api/c",
+    );
   });
 
   it("classifies secret context without downgrading", () => {
@@ -100,8 +136,18 @@ describe("MRCP 2.9.0 recognizers (Pulse evidence)", () => {
   });
 
   it("architecture recognition requires layer markers", () => {
-    expect(architectureRecognition(["src/pages/Admin.tsx", "server/routes-admin.mjs"]).recognized).toBe(false);
-    expect(architectureRecognition(["src/domain/user.ts", "src/infrastructure/db.ts"]).recognized).toBe(true);
+    expect(
+      architectureRecognition([
+        "src/pages/Admin.tsx",
+        "server/routes-admin.mjs",
+      ]).recognized,
+    ).toBe(false);
+    expect(
+      architectureRecognition([
+        "src/domain/user.ts",
+        "src/infrastructure/db.ts",
+      ]).recognized,
+    ).toBe(true);
   });
 
   it("test-gap does not flag modules with sibling tests and stubs are valid", async () => {

@@ -54,49 +54,50 @@ function extractSignaturesFromSource(
       signatures.push({ ...sig, filePath });
     }
     let match: RegExpExecArray | null;
-    if (false) {
-    // Interfaces (caminho anterior preservado)
-    const ifaceRegex =
-      /(?:export\s+)?interface\s+([a-zA-Z0-9_$]+)(?:<[^>]+>)?(?:\s+extends\s+[^{]+)?\s*\{([\s\S]*?)\n\}/g;
-    while ((match = ifaceRegex.exec(content)) !== null) {
-      const line = content.substring(0, match.index).split("\n").length;
-      signatures.push({
-        kind: "INTERFACE",
-        name: match[1],
-        filePath,
-        signatureCode: match[0].trim(),
-        line,
-      });
-    }
+    // 2.9.0: caminho legado preservado, desativado em favor do balanceamento.
+    const useLegacyTypeExtraction: boolean = false;
+    if (useLegacyTypeExtraction) {
+      // Interfaces (caminho anterior preservado)
+      const ifaceRegex =
+        /(?:export\s+)?interface\s+([a-zA-Z0-9_$]+)(?:<[^>]+>)?(?:\s+extends\s+[^{]+)?\s*\{([\s\S]*?)\n\}/g;
+      while ((match = ifaceRegex.exec(content)) !== null) {
+        const line = content.substring(0, match.index).split("\n").length;
+        signatures.push({
+          kind: "INTERFACE",
+          name: match[1],
+          filePath,
+          signatureCode: match[0].trim(),
+          line,
+        });
+      }
 
-    // Type aliases
-    const typeRegex =
-      /(?:export\s+)?type\s+([a-zA-Z0-9_$]+)(?:<[^>]+>)?\s*=\s*([^;\n]+(?:;|\n))/g;
-    while ((match = typeRegex.exec(content)) !== null) {
-      const line = content.substring(0, match.index).split("\n").length;
-      signatures.push({
-        kind: "TYPE_ALIAS",
-        name: match[1],
-        filePath,
-        signatureCode: match[0].trim(),
-        line,
-      });
-    }
+      // Type aliases
+      const typeRegex =
+        /(?:export\s+)?type\s+([a-zA-Z0-9_$]+)(?:<[^>]+>)?\s*=\s*([^;\n]+(?:;|\n))/g;
+      while ((match = typeRegex.exec(content)) !== null) {
+        const line = content.substring(0, match.index).split("\n").length;
+        signatures.push({
+          kind: "TYPE_ALIAS",
+          name: match[1],
+          filePath,
+          signatureCode: match[0].trim(),
+          line,
+        });
+      }
 
-    // Enums
-    const enumRegex =
-      /(?:export\s+)?enum\s+([a-zA-Z0-9_$]+)\s*\{([\s\S]*?)\n\}/g;
-    while ((match = enumRegex.exec(content)) !== null) {
-      const line = content.substring(0, match.index).split("\n").length;
-      signatures.push({
-        kind: "ENUM",
-        name: match[1],
-        filePath,
-        signatureCode: match[0].trim(),
-        line,
-      });
-    }
-
+      // Enums
+      const enumRegex =
+        /(?:export\s+)?enum\s+([a-zA-Z0-9_$]+)\s*\{([\s\S]*?)\n\}/g;
+      while ((match = enumRegex.exec(content)) !== null) {
+        const line = content.substring(0, match.index).split("\n").length;
+        signatures.push({
+          kind: "ENUM",
+          name: match[1],
+          filePath,
+          signatureCode: match[0].trim(),
+          line,
+        });
+      }
     }
     // Exported function signatures (stripped bodies)
     const funcRegex =
@@ -338,23 +339,29 @@ export async function extractTypeSignatures(
     // o que no Pulse parava na letra C), em lotes concorrentes.
     filesFoundCount = files.length;
     const maxFilesToScan = files;
-    for (let batchStart = 0; batchStart < maxFilesToScan.length; batchStart += 8) {
-     const batch = maxFilesToScan.slice(batchStart, batchStart + 8);
-     await Promise.all(batch.map(async (filePath) => {
-      const fetched = await fetchRepoFile(repoUrl, filePath);
-      if (fetched && fetched.content) {
-        if (fetched.isCorrupted) {
-          warnings.push(`Arquivo '${filePath}' está corrompido.`);
-        }
-        totalRawChars += fetched.content.length;
-        const extracted = extractSignaturesFromSource(
-          fetched.content,
-          filePath,
-        );
-        allSignatures.push(...extracted);
-        filesScannedCount++;
-      }
-     }));
+    for (
+      let batchStart = 0;
+      batchStart < maxFilesToScan.length;
+      batchStart += 8
+    ) {
+      const batch = maxFilesToScan.slice(batchStart, batchStart + 8);
+      await Promise.all(
+        batch.map(async (filePath) => {
+          const fetched = await fetchRepoFile(repoUrl, filePath);
+          if (fetched && fetched.content) {
+            if (fetched.isCorrupted) {
+              warnings.push(`Arquivo '${filePath}' está corrompido.`);
+            }
+            totalRawChars += fetched.content.length;
+            const extracted = extractSignaturesFromSource(
+              fetched.content,
+              filePath,
+            );
+            allSignatures.push(...extracted);
+            filesScannedCount++;
+          }
+        }),
+      );
     }
 
     if (allSignatures.length === 0) {

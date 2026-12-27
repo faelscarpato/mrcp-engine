@@ -5,7 +5,10 @@ import {
   buildTypeScriptSdkSnippet,
   sanitizeMethodName,
 } from "./api-sdk-builder.js";
-import { extractGenericRoutes, isRouteCandidateFile } from "./recognizers-2-9.js";
+import {
+  extractGenericRoutes,
+  isRouteCandidateFile,
+} from "./recognizers-2-9.js";
 
 export interface ApiParameter {
   name: string;

@@ -1,7 +1,11 @@
 import { runAnalysis } from "./pipeline.js";
 import { getCachedAnalysis } from "../cache.js";
 import { fetchRepoFile, findRepoFiles } from "./repo-fetcher.js";
-import { isTestFilePath, hasSiblingTest, sanitizeModuleIdentifier } from "./recognizers-2-9.js";
+import {
+  isTestFilePath,
+  hasSiblingTest,
+  sanitizeModuleIdentifier,
+} from "./recognizers-2-9.js";
 
 export interface TestGapAnalysisOptions {
   repoUrl: string;
@@ -62,9 +66,12 @@ export async function findTestCoverageGaps(
     const treeCode = await findRepoFiles(repoUrl, (p) =>
       /\.(ts|tsx|js|jsx|mjs|py|go|rs|java|cpp|c)$/.test(p.toLowerCase()),
     ).catch(() => [] as string[]);
-    for (const p of treeCode) nodes.push({ kind: "file", path: p, label: p.split("/").pop() });
+    for (const p of treeCode)
+      nodes.push({ kind: "file", path: p, label: p.split("/").pop() });
     if (treeCode.length > 0) {
-      warnings.push("Grafo sem nós de arquivo: módulos enumerados pela árvore do repositório (fallback 2.9.0), sem métricas de complexidade.");
+      warnings.push(
+        "Grafo sem nós de arquivo: módulos enumerados pela árvore do repositório (fallback 2.9.0), sem métricas de complexidade.",
+      );
     }
   }
   const files: any[] = nodes.filter((n: any) => {
@@ -94,7 +101,9 @@ export async function findTestCoverageGaps(
   // 2.9.0: o grafo pode não trazer arquivos de teste (caso Pulse: 129
   // módulos dados como sem teste com .test.ts ao lado). A árvore do repo
   // é a fonte complementar, só inclusão.
-  const treeTestPaths = await findRepoFiles(repoUrl, (p) => isTestFilePath(p)).catch(() => [] as string[]);
+  const treeTestPaths = await findRepoFiles(repoUrl, (p) =>
+    isTestFilePath(p),
+  ).catch(() => [] as string[]);
   const testFilePaths = new Set(
     files
       .map((f: any) => f.path || f.label || "")
@@ -151,7 +160,9 @@ export async function findTestCoverageGaps(
 
     if (!hasTest) {
       const moduleName = sanitizeModuleIdentifier(
-        fileNode.label ? fileNode.label : filePath.split("/").pop() || "handler",
+        fileNode.label
+          ? fileNode.label
+          : filePath.split("/").pop() || "handler",
       );
       const testFileSuggested = `${baseName}.test.ts`;
 
