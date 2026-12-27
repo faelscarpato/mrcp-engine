@@ -1,4 +1,5 @@
 import { fetchRepoFile, findRepoFiles } from "./repo-fetcher.js";
+import { extractBalancedTypeSignatures } from "./recognizers-2-9.js";
 
 export interface TypeSignatureExtractorOptions {
   repoUrl: string;
@@ -18,6 +19,8 @@ export interface ExtractedTypeSignature {
   filePath: string;
   signatureCode: string;
   line: number;
+  /** 2.9.0: true só quando o fechamento não existe no arquivo. */
+  truncated?: boolean;
 }
 
 export interface TypeSignatureExtractorResult {
@@ -29,6 +32,11 @@ export interface TypeSignatureExtractorResult {
   tokensSavedEstimate: number;
   signatures: ExtractedTypeSignature[];
   warnings: string[];
+  /** 2.9.0: base honesta da estimativa. */
+  filesFound?: number;
+  filesScanned?: number;
+  scanComplete?: boolean;
+  tokensSavedBasis?: string;
 }
 
 function extractSignaturesFromSource(
@@ -41,10 +49,15 @@ function extractSignaturesFromSource(
 
   // 1. TypeScript (.ts, .tsx, .d.ts)
   if (ext === "ts" || ext === "tsx" || filePath.endsWith(".d.ts")) {
-    // Interfaces
+    // 2.9.0: interface/type/enum com balanceamento (sem corte no meio).
+    for (const sig of extractBalancedTypeSignatures(content)) {
+      signatures.push({ ...sig, filePath });
+    }
+    let match: RegExpExecArray | null;
+    if (false) {
+    // Interfaces (caminho anterior preservado)
     const ifaceRegex =
       /(?:export\s+)?interface\s+([a-zA-Z0-9_$]+)(?:<[^>]+>)?(?:\s+extends\s+[^{]+)?\s*\{([\s\S]*?)\n\}/g;
-    let match: RegExpExecArray | null;
     while ((match = ifaceRegex.exec(content)) !== null) {
       const line = content.substring(0, match.index).split("\n").length;
       signatures.push({
@@ -84,6 +97,7 @@ function extractSignaturesFromSource(
       });
     }
 
+    }
     // Exported function signatures (stripped bodies)
     const funcRegex =
       /export\s+(?:async\s+)?function\s+([a-zA-Z0-9_$]+)(?:<[^>]+>)?\s*\(([\s\S]*?)\)(?:\s*:\s*([^{]+))?\s*\{/g;
@@ -244,6 +258,8 @@ export async function extractTypeSignatures(
   const warnings: string[] = [];
   const allSignatures: ExtractedTypeSignature[] = [];
   let totalRawChars = 0;
+  let filesFoundCount = targetFilePath ? 1 : 0;
+  let filesScannedCount = targetFilePath ? 1 : 0;
 
   // 1. Se um arquivo específico foi requisitado
   if (targetFilePath) {
@@ -299,7 +315,7 @@ export async function extractTypeSignatures(
     const files = await findRepoFiles(repoUrl, (p) => {
       const ext = p.split(".").pop()?.toLowerCase() || "";
       return (
-        ["ts", "tsx", "py", "go", "rs", "js", "jsx"].includes(ext) &&
+        ["ts", "tsx", "py", "go", "rs", "js", "jsx", "mjs"].includes(ext) &&
         !p.includes(".test.") &&
         !p.includes(".spec.")
       );
@@ -318,8 +334,13 @@ export async function extractTypeSignatures(
       };
     }
 
-    const maxFilesToScan = files.slice(0, 15);
-    for (const filePath of maxFilesToScan) {
+    // 2.9.0: varre o repositório inteiro (antes: só os 15 primeiros,
+    // o que no Pulse parava na letra C), em lotes concorrentes.
+    filesFoundCount = files.length;
+    const maxFilesToScan = files;
+    for (let batchStart = 0; batchStart < maxFilesToScan.length; batchStart += 8) {
+     const batch = maxFilesToScan.slice(batchStart, batchStart + 8);
+     await Promise.all(batch.map(async (filePath) => {
       const fetched = await fetchRepoFile(repoUrl, filePath);
       if (fetched && fetched.content) {
         if (fetched.isCorrupted) {
@@ -331,7 +352,9 @@ export async function extractTypeSignatures(
           filePath,
         );
         allSignatures.push(...extracted);
+        filesScannedCount++;
       }
+     }));
     }
 
     if (allSignatures.length === 0) {
@@ -358,6 +381,12 @@ export async function extractTypeSignatures(
     Math.round((totalRawChars - signatureChars) / 4),
   );
 
+  const scanComplete = filesScannedCount >= filesFoundCount;
+  if (!scanComplete) {
+    warnings.push(
+      `Varredura parcial: ${filesScannedCount}/${filesFoundCount} arquivos lidos; a estimativa de tokens vale só para os arquivos lidos.`,
+    );
+  }
   return {
     repoUrl,
     targetFilePath,
@@ -366,5 +395,9 @@ export async function extractTypeSignatures(
     tokensSavedEstimate,
     signatures: allSignatures,
     warnings,
+    filesFound: filesFoundCount,
+    filesScanned: filesScannedCount,
+    scanComplete,
+    tokensSavedBasis: `Estimativa = (chars dos ${filesScannedCount} arquivo(s) lidos - chars das ${allSignatures.length} assinaturas extraídas) / 4. Não é economia medida em uso real.`,
   };
 }

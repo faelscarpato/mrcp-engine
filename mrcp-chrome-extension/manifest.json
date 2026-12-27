@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MRCP Engine — Code Intelligence & AI Context Cockpit",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "Análise determinística de repositórios, Cockpit de saúde de código, auditoria AST de segurança e redução de até 95% em tokens de IA no painel lateral do Chrome.",
   "permissions": [
     "sidePanel",

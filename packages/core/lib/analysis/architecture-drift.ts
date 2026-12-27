@@ -1,5 +1,6 @@
 import { runAnalysis } from "./pipeline.js";
 import { getCachedAnalysis } from "../cache.js";
+import { architectureRecognition } from "./recognizers-2-9.js";
 
 export interface ArchitectureDriftOptions {
   repoUrl: string;
@@ -23,9 +24,13 @@ export interface ArchitectureViolation {
 export interface ArchitectureDriftResult {
   repoUrl: string;
   architectureType: string;
-  complianceScore: number;
+  /** null = padrão não reconhecido com confiança (2.9.0), sem nota inventada. */
+  complianceScore: number | null;
   cyclicDependenciesFound: number;
   violations: ArchitectureViolation[];
+  complianceStatus?: "scored" | "indeterminate";
+  recognitionMarkers?: string[];
+  message?: string;
 }
 
 export async function detectArchitectureDrift(
@@ -112,7 +117,14 @@ export async function detectArchitectureDrift(
     (acc, v) => acc + (v.severity === "ERROR" ? 15 : 5),
     0,
   );
-  const complianceScore = Math.max(0, 100 - penalty);
+  // 2.9.0: sem estrutura de camadas reconhecível, cravar 0 (caso Pulse)
+  // punia o projeto por uma régua que ele não declarou seguir. As
+  // violações concretas continuam listadas; a nota fica indeterminada.
+  const recognition = architectureRecognition(
+    nodes.map((n: any) => String(n.path || n.id || n.label || "")),
+  );
+  const indeterminate = !recognition.recognized;
+  const complianceScore = indeterminate ? null : Math.max(0, 100 - penalty);
 
   return {
     repoUrl,
@@ -120,5 +132,10 @@ export async function detectArchitectureDrift(
     complianceScore,
     cyclicDependenciesFound: cyclicCount,
     violations,
+    complianceStatus: indeterminate ? "indeterminate" : "scored",
+    recognitionMarkers: recognition.markers,
+    message: indeterminate
+      ? "Padrão arquitetural não reconhecido com confiança nos caminhos do repositório: nota de compliance indeterminada (null), violações concretas listadas separadamente."
+      : undefined,
   };
 }

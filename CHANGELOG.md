@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-27
+
+### Added
+
+- Additive recognizers from the Pulse report evidence (`recognizers-2-9.ts`): sibling test-file recognition from the repo tree in test-gap (module is the unit, valid stub identifiers, declared measurement limits), balanced interface/type/enum extraction with full-repo scan and honest token-savings basis, generic Node route recognition for `routes-*.mjs`/`server/*.mjs` with per-route confidence, indeterminate architecture compliance when no layer structure is recognized (concrete violations still listed), and secret-finding context classification (seed/demo/fixture/production-path) without downgrading severity.
+- Version aligned to 2.9.0 across npm package, core, CLI, API, VS Code extension and Chrome extension.
+
 ## [2.8.0] - 2026-12-20
 
 ### Added

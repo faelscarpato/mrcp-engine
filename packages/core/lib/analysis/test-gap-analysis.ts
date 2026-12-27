@@ -1,6 +1,7 @@
 import { runAnalysis } from "./pipeline.js";
 import { getCachedAnalysis } from "../cache.js";
-import { fetchRepoFile } from "./repo-fetcher.js";
+import { fetchRepoFile, findRepoFiles } from "./repo-fetcher.js";
+import { isTestFilePath, hasSiblingTest, sanitizeModuleIdentifier } from "./recognizers-2-9.js";
 
 export interface TestGapAnalysisOptions {
   repoUrl: string;
@@ -17,6 +18,9 @@ export interface UntestedFunctionGap {
   linesOfCode: number | null;
   testFileSuggested: string;
   generatedStubCode?: string;
+  /** 2.9.0: a unidade medida é o módulo, não uma função inventada. */
+  unitKind?: "module";
+  moduleName?: string;
 }
 
 export interface TestGapAnalysisResult {
@@ -30,6 +34,10 @@ export interface TestGapAnalysisResult {
   coverageHealthPercentage: number | null;
   gaps: UntestedFunctionGap[];
   warnings: string[];
+  /** 2.9.0: testes reconhecidos na árvore e módulos com teste irmão. */
+  recognizedTestFilesCount?: number;
+  testedModulesCount?: number;
+  measurementNote?: string;
 }
 
 export async function findTestCoverageGaps(
@@ -48,6 +56,17 @@ export async function findTestCoverageGaps(
   }
 
   const nodes: any[] = graphData?.analysis?.nodes || graphData?.nodes || [];
+  // 2.9.0: fallback aditivo — grafo vazio/sem arquivos não pode virar
+  // "nada analisado" se a árvore tem código. Módulos vêm da árvore.
+  if (!nodes.some((n: any) => n.kind === "file")) {
+    const treeCode = await findRepoFiles(repoUrl, (p) =>
+      /\.(ts|tsx|js|jsx|mjs|py|go|rs|java|cpp|c)$/.test(p.toLowerCase()),
+    ).catch(() => [] as string[]);
+    for (const p of treeCode) nodes.push({ kind: "file", path: p, label: p.split("/").pop() });
+    if (treeCode.length > 0) {
+      warnings.push("Grafo sem nós de arquivo: módulos enumerados pela árvore do repositório (fallback 2.9.0), sem métricas de complexidade.");
+    }
+  }
   const files: any[] = nodes.filter((n: any) => {
     if (n.kind !== "file") return false;
     const p = (n.path || n.label || "").toLowerCase();
@@ -72,19 +91,19 @@ export async function findTestCoverageGaps(
     );
   });
 
+  // 2.9.0: o grafo pode não trazer arquivos de teste (caso Pulse: 129
+  // módulos dados como sem teste com .test.ts ao lado). A árvore do repo
+  // é a fonte complementar, só inclusão.
+  const treeTestPaths = await findRepoFiles(repoUrl, (p) => isTestFilePath(p)).catch(() => [] as string[]);
   const testFilePaths = new Set(
     files
       .map((f: any) => f.path || f.label || "")
-      .filter(
-        (p: string) =>
-          p.includes(".test.") ||
-          p.includes(".spec.") ||
-          p.includes("/test/") ||
-          p.includes("/tests/"),
-      ),
+      .filter((p: string) => isTestFilePath(p))
+      .concat(treeTestPaths),
   );
 
   const gaps: UntestedFunctionGap[] = [];
+  let testedModules = 0;
   const filesWithoutMetrics: string[] = [];
   let totalFuncs = 0;
 
@@ -123,14 +142,17 @@ export async function findTestCoverageGaps(
       ext === "py" ? ".py" : ext === "go" ? "_test.go" : ".test.ts";
     const expectedTestPath = `${baseName}${testExt}`;
 
-    const hasTest = Array.from(testFilePaths).some(
-      (tp) => tp.includes(baseName) || tp.endsWith(expectedTestPath),
-    );
+    const hasTest =
+      hasSiblingTest(filePath, testFilePaths) ||
+      Array.from(testFilePaths).some(
+        (tp) => tp.includes(baseName) || tp.endsWith(expectedTestPath),
+      );
+    if (hasTest) testedModules++;
 
     if (!hasTest) {
-      const moduleName = fileNode.label
-        ? fileNode.label.replace(/\.[^.]+$/, "")
-        : "handler";
+      const moduleName = sanitizeModuleIdentifier(
+        fileNode.label ? fileNode.label : filePath.split("/").pop() || "handler",
+      );
       const testFileSuggested = `${baseName}.test.ts`;
 
       let generatedStubCode: string | undefined;
@@ -152,6 +174,8 @@ describe('${moduleName} unit tests', () => {
         linesOfCode: loc,
         testFileSuggested,
         generatedStubCode,
+        unitKind: "module",
+        moduleName,
       });
     }
   }
@@ -172,6 +196,10 @@ describe('${moduleName} unit tests', () => {
       coverageHealthPercentage: null,
       gaps: [],
       warnings,
+      recognizedTestFilesCount: testFilePaths.size,
+      testedModulesCount: 0,
+      measurementNote:
+        "Unidade: módulo. Nenhum módulo analisado; percentual ausente.",
     };
   }
 
@@ -188,6 +216,11 @@ describe('${moduleName} unit tests', () => {
     Math.round(((totalFuncs - gapCount) / totalFuncs) * 100),
   );
 
+  if (testFilePaths.size > 0) {
+    warnings.push(
+      `${testFilePaths.size} arquivo(s) de teste reconhecido(s) na árvore/grafo; ${testedModules} módulo(s) com teste irmão. Presença de teste não é cobertura de linhas — o percentual mede módulos com/sem teste irmão, não linhas executadas.`,
+    );
+  }
   return {
     repoUrl,
     isApplicable: true,
@@ -196,5 +229,9 @@ describe('${moduleName} unit tests', () => {
     coverageHealthPercentage,
     gaps,
     warnings,
+    recognizedTestFilesCount: testFilePaths.size,
+    testedModulesCount: testedModules,
+    measurementNote:
+      "Unidade: módulo. Percentual = módulos com arquivo de teste irmão reconhecido / módulos analisados. Não mede cobertura de linhas nem qualidade dos testes.",
   };
 }

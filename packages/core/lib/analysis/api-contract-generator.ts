@@ -5,6 +5,7 @@ import {
   buildTypeScriptSdkSnippet,
   sanitizeMethodName,
 } from "./api-sdk-builder.js";
+import { extractGenericRoutes, isRouteCandidateFile } from "./recognizers-2-9.js";
 
 export interface ApiParameter {
   name: string;
@@ -29,6 +30,9 @@ export interface ApiRouteDefinition {
   handlerName?: string;
   parameters: ApiParameter[];
   summary?: string;
+  /** 2.9.0: confiança do reconhecedor genérico. */
+  confidence?: "high" | "medium";
+  recognitionPattern?: string;
 }
 
 export interface ApiContractOptions {
@@ -49,6 +53,8 @@ export interface ApiContractResult {
   typescriptSdkSnippet: string;
   isApplicable: boolean;
   message?: string;
+  /** 2.9.0: limite declarado da detecção genérica. */
+  detectionNote?: string;
 }
 
 export async function generateApiContract(
@@ -72,7 +78,8 @@ export async function generateApiContract(
         p.endsWith("main.py") ||
         p.endsWith("server.ts") ||
         p.endsWith("server.js") ||
-        p.endsWith("dev-server.ts")) &&
+        p.endsWith("dev-server.ts") ||
+        isRouteCandidateFile(p)) &&
       !p.includes(".test.") &&
       !p.includes(".spec.")
     );
@@ -260,6 +267,24 @@ export async function generateApiContract(
       });
     }
 
+    // 3b. 2.9.0: rotas genéricas (routes-*.mjs, server/*.mjs sem framework
+    // conhecido — caso Pulse). Só inclusão: roda além dos padrões acima.
+    if (isRouteCandidateFile(filePath) || /\.(mjs|js|ts)$/.test(filePath)) {
+      for (const gr of extractGenericRoutes(content)) {
+        detectedFrameworks.add("Generic Node HTTP");
+        routes.push({
+          path: gr.path,
+          method: gr.method as ApiRouteDefinition["method"],
+          framework: "Generic",
+          sourceFile: filePath,
+          parameters: extractParamsFromSource(content, gr.path),
+          summary: `${gr.method} endpoint on ${gr.path} (generic recognition)`,
+          confidence: gr.confidence,
+          recognitionPattern: gr.pattern,
+        });
+      }
+    }
+
     // 4. FastAPI / Flask in Python
     if (filePath.endsWith(".py")) {
       const fastApiRegex =
@@ -373,6 +398,8 @@ export async function generateApiContract(
     message: isApplicable
       ? `Identificadas ${uniqueRoutes.length} rotas de API em ${detectedFrameworks.size > 0 ? Array.from(detectedFrameworks).join(", ") : "código"}. Contrato OpenAPI 3.0 e SDK TypeScript gerados com sucesso.`
       : "Nenhuma rota ou framework de API (Next.js, Express, Fastify, Hono, FastAPI, Flask) foi detectada no repositório.",
+    detectionNote:
+      "Rotas genéricas (routes-*.mjs/server/*.mjs) são reconhecidas por padrão método+path com confiança declarada por rota; rotas montadas dinamicamente podem não aparecer.",
   };
 }
 

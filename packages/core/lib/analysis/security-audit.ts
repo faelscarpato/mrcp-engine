@@ -1,6 +1,7 @@
 import { runAnalysis } from "./pipeline.js";
 import { getCachedAnalysis } from "../cache.js";
 import { fetchRepoFile } from "./repo-fetcher.js";
+import { classifySecretContext } from "./recognizers-2-9.js";
 
 export interface SecurityAuditOptions {
   repoUrl: string;
@@ -21,6 +22,8 @@ export interface SecurityVulnerability {
   severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
   description: string;
   remediationSnippet?: string;
+  /** 2.9.0: contexto do caminho, para triagem; severidade intacta. */
+  context?: "seed-or-demo" | "fixture" | "production-path";
 }
 
 export interface ContentInspectionStats {
@@ -298,6 +301,7 @@ export async function runSecurityAudit(
                 category: "HARDCODED_SECRET",
                 severity: pattern.severity,
                 description: `Padrão de credencial embutida detectada (${pattern.name}) no código-fonte.`,
+                context: classifySecretContext(filePath),
                 remediationSnippet: `Substitua o valor estático por process.env.${pattern.name.replace(/[^A-Z0-9]/gi, "_").toUpperCase()} e defina no .env.`,
               });
             }

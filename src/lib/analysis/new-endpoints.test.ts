@@ -146,6 +146,12 @@ describe("MRCP Engine - Real Intelligence & Non-Applicable Handling", () => {
       architectureType: "CLEAN_ARCHITECTURE",
     });
     expect(drift).toBeDefined();
-    expect(drift.complianceScore).toBeGreaterThanOrEqual(0);
+    // 2.9.0: sem camadas reconhecíveis a nota é null (indeterminada),
+    // nunca um 0 inventado; com reconhecimento, é número >= 0.
+    if (drift.complianceScore === null) {
+      expect(drift.complianceStatus).toBe("indeterminate");
+    } else {
+      expect(drift.complianceScore).toBeGreaterThanOrEqual(0);
+    }
   }, 20000);
 });
