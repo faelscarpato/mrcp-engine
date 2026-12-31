@@ -64,6 +64,39 @@ function isLocalPathArg(arg) {
   );
 }
 
+/**
+ * MRCP Pack (2.10.0): --pack grava manifest.json + sections/*.json em
+ * .mrcp/reports/<tool>-<timestamp>/ e imprime SÓ o digest (manifest) em
+ * stdout; o caminho do pack vai para stderr. --full junto grava também o
+ * full.json (JSON único atual). Sem --pack, nada muda no comportamento.
+ */
+async function writePackAndPrintDigest(tool, result, argv, importPath) {
+  const { writeMrcpPack, packDirName } = await import(importPath).catch((e) => {
+    throw new Error(
+      `Core local indisponivel (${e.message}). Rode: pnpm --filter @mrcp/core build`,
+    );
+  });
+  let document = result;
+  if (result && typeof result === "object" && !Array.isArray(result)) {
+    const keys = Object.keys(result).filter((k) => k !== "status");
+    if (
+      keys.length === 1 &&
+      result[keys[0]] &&
+      typeof result[keys[0]] === "object"
+    ) {
+      document = result[keys[0]];
+    }
+  }
+  const packDir = join(process.cwd(), ".mrcp", "reports", packDirName(tool));
+  const written = writeMrcpPack(tool, document, packDir, {
+    full: argv.includes("--full"),
+  });
+  console.error(`\n✅ MRCP Pack salvo em: ${packDir}`);
+  console.error(`   Manifest: ${written.manifestPath}`);
+  if (written.fullPath) console.error(`   Full:     ${written.fullPath}`);
+  process.stdout.write(`${JSON.stringify(written.pack.manifest, null, 2)}\n`);
+}
+
 const args = process.argv.slice(2);
 
 /** Flags do Duplicate Detector: --min-tokens/--min-lines/--max-clones. */
@@ -550,8 +583,8 @@ else if (
       process.exit(1);
     }
 
-    // `--json` escreve SÓ dados em stdout; progresso vai para stderr.
-    const asJson = args.includes("--json");
+    // `--json`/`--pack` escrevem SÓ dados em stdout; progresso vai para stderr.
+    const asJson = args.includes("--json") || args.includes("--pack");
     const info = asJson ? console.error : console.log;
 
     info(`\n🔍 [MRCP-Engine] Analisando (local): ${repoUrl}`);
@@ -562,6 +595,15 @@ else if (
       const { runFullRepositoryDiagnostic } =
         await import("../packages/core/dist/analysis/full-suite.js");
       const data = await runFullRepositoryDiagnostic({ repoUrl });
+      if (args.includes("--pack")) {
+        await writePackAndPrintDigest(
+          "mrcp_run_full_repository_suite",
+          data,
+          args,
+          "../packages/core/dist/reports/pack-writer.js",
+        );
+        process.exit(0);
+      }
       // FullSuiteResult: { repoUrl, timestamp, totalDurationMs,
       //                   pipelineStatus, executiveSummary, reports }
 
@@ -640,6 +682,16 @@ else if (
         }
         if (noSave) console.log(`\n(--no-save: nenhum arquivo gravado)`);
       }
+      process.exit(0);
+    }
+
+    if (args.includes("--pack")) {
+      await writePackAndPrintDigest(
+        targetEndpoint,
+        data,
+        args,
+        "../packages/core/dist/reports/pack-writer.js",
+      );
       process.exit(0);
     }
 

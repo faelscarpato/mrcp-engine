@@ -21,6 +21,26 @@ function toolError(text: string) {
   return { content: [{ type: "text", text }], isError: true };
 }
 
+/**
+ * MRCP Pack (2.10.0): nas ferramentas pesadas, `outputFormat` fatia o
+ * documento completo sem alterá-lo — "digest" devolve só o manifest,
+ * "section" só as seções pedidas, ausente/"full" é o retorno atual intacto.
+ * Valor inválido lança e cai no catch da ferramenta como erro explícito.
+ */
+async function packAwareText(
+  toolName: string,
+  args: any,
+  result: unknown,
+): Promise<string> {
+  const { applyPackOutputFormat } =
+    await import("../packages/core/lib/reports/pack.js");
+  return JSON.stringify(
+    applyPackOutputFormat(toolName, result, args?.outputFormat, args?.sections),
+    null,
+    2,
+  );
+}
+
 export async function executeTool(toolName: string, args: any): Promise<any> {
   // Core Engine Tools
   if (toolName === "analyze_repository") {
@@ -42,7 +62,9 @@ export async function executeTool(toolName: string, args: any): Promise<any> {
       });
       saveEndpointOutput(toolName, repoUrl, result);
       return {
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        content: [
+          { type: "text", text: await packAwareText(toolName, args, result) },
+        ],
       };
     } catch (error: any) {
       return {
@@ -113,7 +135,9 @@ export async function executeTool(toolName: string, args: any): Promise<any> {
         taskContext: args?.taskContext,
       });
       return {
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        content: [
+          { type: "text", text: await packAwareText(toolName, args, result) },
+        ],
       };
     } catch (error: any) {
       return {
@@ -289,7 +313,9 @@ export async function executeTool(toolName: string, args: any): Promise<any> {
       });
       saveEndpointOutput(toolName, repoUrl, result);
       return {
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        content: [
+          { type: "text", text: await packAwareText(toolName, args, result) },
+        ],
       };
     } catch (error: any) {
       return {
@@ -660,7 +686,9 @@ export async function executeTool(toolName: string, args: any): Promise<any> {
       });
       saveEndpointOutput(toolName, repoUrl, result);
       return {
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        content: [
+          { type: "text", text: await packAwareText(toolName, args, result) },
+        ],
       };
     } catch (error: any) {
       return {
@@ -776,14 +804,16 @@ export async function executeTool(toolName: string, args: any): Promise<any> {
       });
       saveEndpointOutput(toolName, args.url || "local-html", result);
 
-      if (args.format === "prompt") {
+      if (args.format === "prompt" && !args.outputFormat) {
         return {
           content: [{ type: "text", text: result.aiPrompt }],
         };
       }
 
       return {
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        content: [
+          { type: "text", text: await packAwareText(toolName, args, result) },
+        ],
       };
     } catch (error: any) {
       return {

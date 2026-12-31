@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-30
+
+### Added
+
+- MRCP Pack: the heavy tools (full suite, analyze, document analyzer, page clone, context pruning) can now deliver the same complete research document sliced into consultable parts — `manifest.json` digest (executive, top findings, limitations, section index with size/items/SHA-256 hash, under 8 KB) plus `sections/*.json`, with `snapshotHash` proving the parts belong to the same document and full reconstruction from the sections. Nothing is removed or summarized away: absent/`full` keeps returning the complete document exactly as before.
+- API/MCP: `outputFormat: digest | full | section` (with `sections: [...]`) on the five heavy MCP tools and on REST endpoints via `?outputFormat=digest&sections=a,b`; section responses declare `source: "recomputed"` on the stateless hosted API.
+- CLI: `--pack` writes the pack to `.mrcp/reports/<tool>-<timestamp>/` and prints only the digest; `--full` alongside also writes the single-file `full.json` for compatibility.
+- VS Code: cockpit report export also writes the MRCP Pack under `.mrcp/reports/` and opens by the manifest, keeping the consolidated `.md` report.
+- Version aligned to 2.10.0 across npm package, core, CLI, API, VS Code extension and Chrome extension.
+
 ## [2.9.0] - 2026-12-27
 
 ### Added

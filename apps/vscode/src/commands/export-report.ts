@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import * as path from "path";
 import * as fs from "fs";
 import { CommandContext } from "./run-suite";
+import { writeVscodePack } from "../engine/pack";
 
 export async function exportReportCommand(ctx: CommandContext): Promise<void> {
   let result = ctx.getLastResult();
@@ -107,12 +108,22 @@ ${testGaps.length === 0 ? "* ✅ **Cobertura:** Nenhuma função de alta complex
   );
   fs.writeFileSync(reportPath, md, "utf8");
 
+  // MRCP Pack (2.10.0), por inclusão: além do .md atual, grava o documento
+  // completo fatiado em .mrcp/reports/ e abre pelo manifest (digest), para
+  // a IA consultar seção a seção sem carregar o relatório inteiro.
+  const pack = writeVscodePack(
+    "mrcp_run_full_repository_suite",
+    result as unknown as Record<string, unknown>,
+    result.workspaceRoot,
+    provenance.analyzerVersion,
+  );
+
   const doc = await vscode.workspace.openTextDocument(
-    vscode.Uri.file(reportPath),
+    vscode.Uri.file(pack.manifestPath),
   );
   await vscode.window.showTextDocument(doc, { preview: false });
 
   vscode.window.showInformationMessage(
-    `📄 Relatório diagnóstico gerado em: MRCP_DIAGNOSTIC_REPORT.md`,
+    `📦 MRCP Pack gerado em: ${pack.packDir} (relatório .md em MRCP_DIAGNOSTIC_REPORT.md)`,
   );
 }

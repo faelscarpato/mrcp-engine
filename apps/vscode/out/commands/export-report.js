@@ -37,6 +37,7 @@ exports.exportReportCommand = exportReportCommand;
 const vscode = __importStar(require("vscode"));
 const path = __importStar(require("path"));
 const fs = __importStar(require("fs"));
+const pack_1 = require("../engine/pack");
 async function exportReportCommand(ctx) {
     let result = ctx.getLastResult();
     if (!result) {
@@ -121,8 +122,12 @@ ${testGaps.length === 0 ? "* ✅ **Cobertura:** Nenhuma função de alta complex
 `;
     const reportPath = path.join(result.workspaceRoot, "MRCP_DIAGNOSTIC_REPORT.md");
     fs.writeFileSync(reportPath, md, "utf8");
-    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(reportPath));
+    // MRCP Pack (2.10.0), por inclusão: além do .md atual, grava o documento
+    // completo fatiado em .mrcp/reports/ e abre pelo manifest (digest), para
+    // a IA consultar seção a seção sem carregar o relatório inteiro.
+    const pack = (0, pack_1.writeVscodePack)("mrcp_run_full_repository_suite", result, result.workspaceRoot, provenance.analyzerVersion);
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(pack.manifestPath));
     await vscode.window.showTextDocument(doc, { preview: false });
-    vscode.window.showInformationMessage(`📄 Relatório diagnóstico gerado em: MRCP_DIAGNOSTIC_REPORT.md`);
+    vscode.window.showInformationMessage(`📦 MRCP Pack gerado em: ${pack.packDir} (relatório .md em MRCP_DIAGNOSTIC_REPORT.md)`);
 }
 //# sourceMappingURL=export-report.js.map

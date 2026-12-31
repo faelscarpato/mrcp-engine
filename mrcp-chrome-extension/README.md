@@ -11,7 +11,7 @@ Para facilitar a instalação por usuários e desenvolvedores sem a necessidade 
 
 | Arquivo                                                                       | Versão  | Tamanho | Descrição                                                     |
 | :---------------------------------------------------------------------------- | :-----: | :-----: | :------------------------------------------------------------ |
-| 📥 **[`mrcp-chrome-extension-v2.9.0.zip`](mrcp-chrome-extension-v2.9.0.zip)** | `2.9.0` | ~311 KB | Pacote pré-empacotado da extensão Google Chrome (Manifest V3) |
+| 📥 **[`mrcp-chrome-extension-v2.10.0.zip`](mrcp-chrome-extension-v2.10.0.zip)** | `2.10.0` | ~311 KB | Pacote pré-empacotado da extensão Google Chrome (Manifest V3) |
 
 ---
 
@@ -50,8 +50,8 @@ A instalação leva menos de 1 minuto:
 
 ### Passo 1: Descompacte o arquivo ZIP
 
-1. Baixe ou acesse o arquivo [`mrcp-chrome-extension-v2.9.0.zip`](mrcp-chrome-extension-v2.9.0.zip) presente nesta pasta.
-2. Extraia o conteúdo do arquivo `.zip` para uma pasta de sua escolha (ex: `mrcp-chrome-extension-v2.9.0`).
+1. Baixe ou acesse o arquivo [`mrcp-chrome-extension-v2.10.0.zip`](mrcp-chrome-extension-v2.10.0.zip) presente nesta pasta.
+2. Extraia o conteúdo do arquivo `.zip` para uma pasta de sua escolha (ex: `mrcp-chrome-extension-v2.10.0`).
    > 💡 **Dica:** Certifique-se de que o arquivo `manifest.json` esteja diretamente na raiz da pasta extraída.
 
 ### Passo 2: Abra o gerenciador de extensões do Chrome

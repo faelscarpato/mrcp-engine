@@ -96,6 +96,12 @@ function setCachedResult(repoUrl, type, content) {
 function formatResponseForAi(endpoint, data) {
   if (!data) return "No data returned from analysis.";
 
+  // MRCP Pack (2.10.0): digest/section já é a entrega fatiada; não resumir
+  // de novo nem trocar pelo payload compacto de outra ferramenta.
+  if (data.outputFormat === "digest" || data.outputFormat === "section") {
+    return JSON.stringify(data, null, 2);
+  }
+
   // 0. Page Cloner Pro Engine
   if (data.aiPrompt) {
     return data.aiPrompt;
@@ -347,6 +353,7 @@ function formatResponseForAi(endpoint, data) {
 }
 
 async function handleGet(endpoint, repoUrl, cacheKey = null) {
+  if (endpoint.includes("outputFormat=")) cacheKey = null;
   if (cacheKey) {
     const cached = getCachedResult(repoUrl, cacheKey);
     if (cached)
@@ -390,6 +397,16 @@ async function handlePost(endpoint, args) {
   }
 }
 
+/** MRCP Pack: repassa outputFormat/sections para a API hospedada. */
+function packQuery(args) {
+  if (!args?.outputFormat) return "";
+  let q = `&outputFormat=${encodeURIComponent(args.outputFormat)}`;
+  if (Array.isArray(args.sections) && args.sections.length > 0) {
+    q += `&sections=${encodeURIComponent(args.sections.join(","))}`;
+  }
+  return q;
+}
+
 export const MCP_HANDLERS = {
   analyze_repository: async (args, repoUrl) => {
     try {
@@ -401,9 +418,22 @@ export const MCP_HANDLERS = {
               type: "text",
               // `raw` evita o resumo em markdown para consumidores programaticos.
               // Compacto de proposito: o transporte stdio do MCP tem buffer de 10 MB.
-              text: args?.raw
-                ? JSON.stringify(local)
-                : formatResponseForAi("/api/analyze", local),
+              text: args?.outputFormat
+                ? JSON.stringify(
+                    (
+                      await import("@mrcp/core/reports/pack")
+                    ).applyPackOutputFormat(
+                      "analyze_repository",
+                      local,
+                      args.outputFormat,
+                      args.sections,
+                    ),
+                    null,
+                    2,
+                  )
+                : args?.raw
+                  ? JSON.stringify(local)
+                  : formatResponseForAi("/api/analyze", local),
             },
           ],
         };
@@ -423,7 +453,7 @@ export const MCP_HANDLERS = {
       };
     }
     return handleGet(
-      `/api/analyze?repo=${encodeURIComponent(repoUrl)}`,
+      `/api/analyze?repo=${encodeURIComponent(repoUrl)}${packQuery(args)}`,
       repoUrl,
       "analysis",
     );
@@ -439,7 +469,7 @@ export const MCP_HANDLERS = {
       ? `&task=${encodeURIComponent(args.taskContext)}`
       : "";
     return handleGet(
-      `/api/full-analysis?repo=${encodeURIComponent(repoUrl)}${taskContext}`,
+      `/api/full-analysis?repo=${encodeURIComponent(repoUrl)}${taskContext}${packQuery(args)}`,
       repoUrl,
       "full_suite",
     );
@@ -466,7 +496,7 @@ export const MCP_HANDLERS = {
   mrcp_context_pruning_pack: (args, repoUrl) => {
     const task = encodeURIComponent(args.taskDescription || "");
     return handleGet(
-      `/api/context-pack?repo=${encodeURIComponent(repoUrl)}&task=${task}`,
+      `/api/context-pack?repo=${encodeURIComponent(repoUrl)}&task=${task}${packQuery(args)}`,
       repoUrl,
     );
   },
@@ -603,7 +633,7 @@ export const MCP_HANDLERS = {
       ? `&ext=${encodeURIComponent(args.filterExtensions.join(","))}`
       : "";
     return handleGet(
-      `/api/document-analyzer?repo=${encodeURIComponent(repoUrl)}${maxFiles}${ext}`,
+      `/api/document-analyzer?repo=${encodeURIComponent(repoUrl)}${maxFiles}${ext}${packQuery(args)}`,
       repoUrl,
       "documents",
     );

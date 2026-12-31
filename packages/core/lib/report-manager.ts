@@ -35,6 +35,7 @@ function ensureDirAndWrite(filePath: string, content: string): boolean {
  */
 import { formatEndpointToMarkdown as formatEndpointToMarkdownBase } from "./reports/endpoint-formatters.js";
 import { formatDuplicateCode } from "./reports/formatters/metrics-formatters.js";
+import { applyPackOutputFormat } from "./reports/pack.js";
 
 /**
  * Markdown por endpoint. O detector de duplicados tem formatador próprio
@@ -175,6 +176,62 @@ export function sendFormattedResponse(
       );
     }
     return res.status(200).send(md);
+  }
+
+  // MRCP Pack (2.10.0): ?outputFormat=digest|full|section&sections=a,b
+  // Fatia a entrega sem alterar o documento completo (que já foi salvo
+  // em disco acima). Rotas pesadas embrulham o resultado em
+  // { status, <chave>: resultado }: o pack fatia o resultado interno e
+  // declara a chave do embrulho em `wrapperKey`.
+  const outputFormat = req.query?.outputFormat || req.body?.outputFormat;
+  if (
+    outputFormat !== undefined &&
+    outputFormat !== null &&
+    outputFormat !== ""
+  ) {
+    const rawSections = req.query?.sections || req.body?.sections;
+    const sections = Array.isArray(rawSections)
+      ? rawSections
+      : typeof rawSections === "string" && rawSections
+        ? rawSections
+            .split(",")
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        : undefined;
+    let document = data;
+    let wrapperKey: string | null = null;
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      const keys = Object.keys(data).filter((k) => k !== "status");
+      if (
+        keys.length === 1 &&
+        data[keys[0]] &&
+        typeof data[keys[0]] === "object"
+      ) {
+        wrapperKey = keys[0];
+        document = data[keys[0]];
+      }
+    }
+    // "full" é o retorno atual, embrulho incluído, sem tocar em nada.
+    if (outputFormat === "full") {
+      return res.status(200).json(data);
+    }
+    try {
+      const packed: any = applyPackOutputFormat(
+        endpointName,
+        document,
+        outputFormat,
+        sections,
+      );
+      return res
+        .status(200)
+        .json(wrapperKey ? { ...packed, wrapperKey } : packed);
+    } catch (err: any) {
+      return res.status(400).json({
+        status: "error",
+        error_code: "INVALID_OUTPUT_FORMAT",
+        message: err.message,
+      });
+    }
   }
 
   // File download requested in JSON

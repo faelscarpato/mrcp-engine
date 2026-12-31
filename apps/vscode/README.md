@@ -1,4 +1,4 @@
-# 🧩 MRCP Engine — Extensão para VS Code, Cursor & Windsurf v2.9.0
+# 🧩 MRCP Engine — Extensão para VS Code, Cursor & Windsurf v2.10.0
 
 > **Deterministic AI Context & Code Health Cockpit**  
 > Redução de até 95% no consumo de tokens para LLMs, auditoria de segurança estática, índice de manutenibilidade e visualização de grafos AST diretamente no seu editor de código com suporte completo a **40 linguagens nativas via Tree-sitter WebAssembly**: TypeScript, JavaScript, Python, Go, Rust, Java, C/C++, PHP, Ruby, C#, Swift, Kotlin, ActionScript, AppleScript, AutoHotkey, AutoIt, Bicep, Jenkins Pipeline, CFML, Verse, Q/KDB+, Modelica, InterSystems ObjectScript, Natural, Pascal, OpenSCAD, Pawn, Salesforce Apex, SAS, Siemens SCL, Structured Text, MQL5, RPGLE, PineScript, JCL, PowerQuery, DAX, T-SQL, VBA, VHDL e Web3 (Vyper & Move).
@@ -104,15 +104,15 @@ pnpm --filter mrcp-vscode compile
 # 2. Gerar o arquivo .vsix (utilizando vsce)
 cd apps/vscode
 npm run package
-# Gera: mrcp-vscode-2.9.0.vsix
+# Gera: mrcp-vscode-2.10.0.vsix
 ```
 
 Para instalar o arquivo `.vsix` gerado no VS Code ou Cursor:
 
 ```bash
-code --install-extension mrcp-vscode-2.9.0.vsix
+code --install-extension mrcp-vscode-2.10.0.vsix
 # ou no Cursor:
-cursor --install-extension mrcp-vscode-2.9.0.vsix
+cursor --install-extension mrcp-vscode-2.10.0.vsix
 ```
 
 ---

@@ -17,6 +17,18 @@ export const MCP_TOOLS = [
             "When true, returns the compact JSON analysis instead of the AI-formatted summary. Use for programmatic consumers.",
           default: false,
         },
+        outputFormat: {
+          type: "string",
+          enum: ["digest", "full", "section"],
+          description:
+            "MRCP Pack delivery: 'digest' returns only the pack manifest (<8 KB: executive, top findings, section index with hashes), 'section' returns only the sections listed in 'sections', absent/'full' returns the complete document as before.",
+        },
+        sections: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Section ids to return when outputFormat is 'section' (ids come from the digest manifest).",
+        },
       },
       required: ["repo"],
     },
@@ -50,6 +62,18 @@ export const MCP_TOOLS = [
         taskContext: {
           type: "string",
           description: "Optional context or task description",
+        },
+        outputFormat: {
+          type: "string",
+          enum: ["digest", "full", "section"],
+          description:
+            "MRCP Pack delivery: 'digest' returns only the pack manifest (<8 KB: executive, top findings, section index with hashes), 'section' returns only the sections listed in 'sections', absent/'full' returns the complete document as before.",
+        },
+        sections: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Section ids to return when outputFormat is 'section' (ids come from the digest manifest).",
         },
       },
       required: ["repo"],
@@ -134,6 +158,18 @@ export const MCP_TOOLS = [
         taskDescription: {
           type: "string",
           description: "Description of the task",
+        },
+        outputFormat: {
+          type: "string",
+          enum: ["digest", "full", "section"],
+          description:
+            "MRCP Pack delivery: 'digest' returns only the pack manifest (<8 KB: executive, top findings, section index with hashes), 'section' returns only the sections listed in 'sections', absent/'full' returns the complete document as before.",
+        },
+        sections: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Section ids to return when outputFormat is 'section' (ids come from the digest manifest).",
         },
       },
       required: ["repo", "taskDescription"],
@@ -362,6 +398,18 @@ export const MCP_TOOLS = [
           description:
             "Maximum number of document files to analyze (default: 500)",
         },
+        outputFormat: {
+          type: "string",
+          enum: ["digest", "full", "section"],
+          description:
+            "MRCP Pack delivery: 'digest' returns only the pack manifest (<8 KB: executive, top findings, section index with hashes), 'section' returns only the sections listed in 'sections', absent/'full' returns the complete document as before.",
+        },
+        sections: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Section ids to return when outputFormat is 'section' (ids come from the digest manifest).",
+        },
       },
       required: ["repo"],
     },
@@ -390,6 +438,18 @@ export const MCP_TOOLS = [
         customSkillsRepo: {
           type: "string",
           description: "Optional custom skills repository URL",
+        },
+        outputFormat: {
+          type: "string",
+          enum: ["digest", "full", "section"],
+          description:
+            "MRCP Pack delivery: 'digest' returns only the pack manifest (<8 KB: executive, top findings, section index with hashes), 'section' returns only the sections listed in 'sections', absent/'full' returns the complete document as before.",
+        },
+        sections: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Section ids to return when outputFormat is 'section' (ids come from the digest manifest).",
         },
       },
     },

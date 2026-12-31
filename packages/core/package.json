@@ -1,6 +1,6 @@
 {
   "name": "@mrcp/core",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "type": "module",
   "main": "./dist/analysis/pipeline.js",
   "types": "./dist/analysis/pipeline.d.ts",
@@ -37,7 +37,15 @@
       "types": "./dist/web/scraper-tools.d.ts",
       "import": "./dist/web/scraper-tools.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./reports/pack": {
+      "types": "./dist/reports/pack.d.ts",
+      "import": "./dist/reports/pack.js"
+    },
+    "./reports/pack-writer": {
+      "types": "./dist/reports/pack-writer.d.ts",
+      "import": "./dist/reports/pack-writer.js"
+    }
   },
   "files": [
     "dist/",

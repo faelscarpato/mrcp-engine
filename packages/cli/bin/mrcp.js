@@ -24,6 +24,39 @@ const __dirname = dirname(__filename);
 const MRCP_API_BASE = "https://mrcp-engine.vercel.app";
 const CACHE_FILE = "mrcp-analysis.json";
 
+/**
+ * MRCP Pack (2.10.0): --pack grava manifest.json + sections/*.json em
+ * .mrcp/reports/<tool>-<timestamp>/ e imprime SÓ o digest (manifest) em
+ * stdout; o caminho do pack vai para stderr. --full junto grava também o
+ * full.json (JSON único atual). Sem --pack, nada muda no comportamento.
+ */
+async function writePackAndPrintDigest(tool, result, argv, importPath) {
+  const { writeMrcpPack, packDirName } = await import(importPath).catch((e) => {
+    throw new Error(
+      `Core local indisponivel (${e.message}). Rode: pnpm --filter @mrcp/core build`,
+    );
+  });
+  let document = result;
+  if (result && typeof result === "object" && !Array.isArray(result)) {
+    const keys = Object.keys(result).filter((k) => k !== "status");
+    if (
+      keys.length === 1 &&
+      result[keys[0]] &&
+      typeof result[keys[0]] === "object"
+    ) {
+      document = result[keys[0]];
+    }
+  }
+  const packDir = join(process.cwd(), ".mrcp", "reports", packDirName(tool));
+  const written = writeMrcpPack(tool, document, packDir, {
+    full: argv.includes("--full"),
+  });
+  console.error(`\n✅ MRCP Pack salvo em: ${packDir}`);
+  console.error(`   Manifest: ${written.manifestPath}`);
+  if (written.fullPath) console.error(`   Full:     ${written.fullPath}`);
+  process.stdout.write(`${JSON.stringify(written.pack.manifest, null, 2)}\n`);
+}
+
 const args = process.argv.slice(2);
 
 // ─────────────────────────────────────────────
@@ -204,6 +237,16 @@ else if (args.length >= 1 && args[0].startsWith("http")) {
     }
 
     const data = await response.json();
+
+    if (args.includes("--pack")) {
+      await writePackAndPrintDigest(
+        "analyze_repository",
+        data,
+        args,
+        "@mrcp/core/reports/pack-writer",
+      );
+      process.exit(0);
+    }
 
     // Imprime o JSON na saída padrão
     console.log(JSON.stringify(data, null, 2));
