@@ -552,11 +552,21 @@ export const TOOLS = [
   {
     name: "mrcp_web_search",
     description:
-      "[Category: Web Scraper] Searches DuckDuckGo for relevant links, titles, and snippets without downloading full page bodies.",
+      "[Category: Web Scraper] Sovereign web search for AI agents: discovers candidates in independent indexes (Mwmbl + Marginalia, no standard search engine, no API key), ranks them deterministically by query-word match with visible score decomposition, and returns titles, URLs, snippets and per-source status without downloading full page bodies.",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string", description: "Search query string" },
+        maxResults: {
+          type: "number",
+          description:
+            "Maximum ranked results to return (default: 20, cap: 50)",
+        },
+        cacheTtlMs: {
+          type: "number",
+          description:
+            "Cache TTL in milliseconds (default: 600000; 0 disables)",
+        },
       },
       required: ["query"],
     },
@@ -576,18 +586,39 @@ export const TOOLS = [
   {
     name: "mrcp_web_smart_search",
     description:
-      "[Category: Web Scraper] Orchestrates search, keyword relevance ranking, and scrapes top N matching pages simultaneously.",
+      "[Category: Web Scraper] Sovereign smart search: discovers candidates in independent indexes (Mwmbl + Marginalia, no standard search engine, no API key), ranks by query-word match, opens the best links, scrapes clean text (not code), re-ranks by full-text BM25 and returns a structured research document with excerpts, per-source failures and provenance. Supports MRCP Pack outputFormat digest|full|section.",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string", description: "Deep search topic" },
         topN: {
           type: "number",
-          description: "Number of top links to scrape (default: 2)",
+          description: "Number of top links to scrape (default: 3, cap: 8)",
         },
         minScore: {
           type: "number",
           description: "Minimum relevance score threshold (default: 0)",
+        },
+        maxResults: {
+          type: "number",
+          description: "Maximum discovered candidates (default: 20, cap: 50)",
+        },
+        cacheTtlMs: {
+          type: "number",
+          description:
+            "Cache TTL in milliseconds (default: 600000; 0 disables)",
+        },
+        outputFormat: {
+          type: "string",
+          enum: ["digest", "full", "section"],
+          description:
+            "MRCP Pack delivery: 'digest' returns only the pack manifest (<8 KB), 'section' returns only the sections listed in 'sections', absent/'full' returns the complete research document.",
+        },
+        sections: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Section ids to return when outputFormat is 'section' (ids come from the digest manifest).",
         },
       },
       required: ["query"],
@@ -635,3 +666,44 @@ export const TOOLS = [
     },
   },
 ];
+
+/**
+ * Annotations + outputSchema (2.11.0), por inclusão sobre as definições
+ * existentes: readOnly/destructive/idempotent/openWorld corretos por
+ * ferramenta. Refactor e pruner escrevem/apagam (destrutivos); triagem
+ * processa dados pessoais (não é read-only). Ferramentas que buscam
+ * repositório/pacote/página na rede são openWorld.
+ */
+const DESTRUCTIVE_TOOLS = new Set([
+  "mrcp_ast_refactor_applier",
+  "mrcp_dead_code_pruner",
+]);
+const NON_READONLY_TOOLS = new Set([
+  ...DESTRUCTIVE_TOOLS,
+  "mrcp_triage_parse_resume",
+  "mrcp_triage_score_candidate",
+  "mrcp_triage_generate_hr_report",
+]);
+const CLOSED_WORLD_TOOLS = new Set([
+  "mrcp_git_diff_semantic_summarizer",
+  "mrcp_triage_parse_resume",
+  "mrcp_triage_score_candidate",
+  "mrcp_triage_generate_hr_report",
+]);
+
+for (const tool of TOOLS as Array<Record<string, unknown>>) {
+  const name = String(tool.name);
+  const readOnly = !NON_READONLY_TOOLS.has(name);
+  tool.annotations = {
+    readOnlyHint: readOnly,
+    destructiveHint: DESTRUCTIVE_TOOLS.has(name),
+    idempotentHint: readOnly,
+    openWorldHint: !CLOSED_WORLD_TOOLS.has(name),
+  };
+  tool.outputSchema = {
+    type: "object",
+    description:
+      "Structured JSON result of the tool. Metrics declare basis, unit and method in the result fields; heavy tools may return an MRCP Pack digest/section document when outputFormat is requested.",
+    additionalProperties: true,
+  };
+}

@@ -19,6 +19,8 @@ export interface DiffSummarizerResult {
   originalDiffLines: number;
   summarizedTokensEstimate: number;
   tokenReductionPercentage: string;
+  /** 2.11.0: base, unidade e método da estimativa. */
+  tokenEstimateBasis?: string;
   domainChanges: DomainDiffChange[];
   compactAstSummary: string;
   warnings: string[];
@@ -114,9 +116,19 @@ export async function summarizeGitDiff(
       // Extrai nome de função do cabeçalho do hunk @@ ... @@ functionName
       const hunkHeaderMatch = line.match(/@@\s+[^@]+@@\s*(.*)$/);
       if (hunkHeaderMatch && hunkHeaderMatch[1].trim()) {
-        const signature = hunkHeaderMatch[1].trim().split("(")[0].trim();
-        if (signature && domainMap.has(currentDomain)) {
-          domainMap.get(currentDomain)!.functions.add(signature);
+        // functionsModified só com evidência de declaração de função/método
+        // no cabeçalho do hunk; import/const solto não vira "função alterada".
+        const header = hunkHeaderMatch[1].trim();
+        const fnMatch =
+          header.match(
+            /(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/,
+          ) ||
+          header.match(
+            /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(/,
+          ) ||
+          header.match(/^\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/);
+        if (fnMatch && domainMap.has(currentDomain)) {
+          domainMap.get(currentDomain)!.functions.add(fnMatch[1]);
         }
       }
     } else if (line.startsWith("+") && !line.startsWith("+++")) {
@@ -169,8 +181,9 @@ export async function summarizeGitDiff(
     isApplicable: true,
     originalDiffLines: rawLines.length,
     summarizedTokensEstimate: summarizedTokens,
-    tokenReductionPercentage: `${reductionPct}%`,
+    tokenReductionPercentage: `${reductionPct}% de ${originalTokens} tokens estimados do diff original (${rawLines.length} linhas × 4)`,
     domainChanges,
+    tokenEstimateBasis: `Estimativa em tokens: diff original = ${originalTokens} (${rawLines.length} linhas × 4); resumo = ${summarizedTokens} (${domainChanges.length} domínio(s) × 45); percentual = (original - resumo) / original, limitado a [0, 95].`,
     compactAstSummary: `=== SEMANTIC AST DIFF SUMMARY ===\nModified Domains (${domainChanges.length}):\n${domainChanges.map((d) => `- [${d.domain}] ${d.summary}`).join("\n")}`,
     warnings,
   };

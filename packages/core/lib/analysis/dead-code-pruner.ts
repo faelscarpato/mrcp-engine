@@ -18,6 +18,8 @@ export interface DeadCodePrunerResult {
   estimatedBytesRemovable: number;
   deadSymbols: DeadSymbol[];
   pruneRecommendationCommand: string;
+  /** 2.11.0: base da estimativa de bytes (heurística declarada). */
+  estimatedBytesRemovableBasis?: string;
 }
 
 export async function findDeadCode(
@@ -60,7 +62,13 @@ export async function findDeadCode(
     repoUrl,
     totalDeadSymbolsFound: deadSymbols.length,
     estimatedBytesRemovable: deadSymbols.length * 1200,
+    estimatedBytesRemovableBasis:
+      "Heurística declarada: 1.200 bytes estimados por símbolo morto; não é medição do tamanho real do código.",
     deadSymbols,
-    pruneRecommendationCommand: "npx mrcp-engine prune --auto",
+    // Sem mortos, não sugere poda automática.
+    pruneRecommendationCommand:
+      deadSymbols.length > 0
+        ? "npx mrcp-engine prune --auto"
+        : "Nenhum símbolo morto encontrado; nenhuma poda recomendada.",
   };
 }

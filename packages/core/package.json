@@ -1,6 +1,6 @@
 {
   "name": "@mrcp/core",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "type": "module",
   "main": "./dist/analysis/pipeline.js",
   "types": "./dist/analysis/pipeline.d.ts",
@@ -45,6 +45,10 @@
     "./reports/pack-writer": {
       "types": "./dist/reports/pack-writer.d.ts",
       "import": "./dist/reports/pack-writer.js"
+    },
+    "./web/sovereign-search": {
+      "types": "./dist/web/sovereign-search.d.ts",
+      "import": "./dist/web/sovereign-search.js"
     }
   },
   "files": [

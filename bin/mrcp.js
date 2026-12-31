@@ -446,8 +446,98 @@ description: "Master Operational Protocol for MRCP Engine (Machine-Readable Cont
 //  Roteamento Principal
 // ─────────────────────────────────────────────
 
+/**
+ * Busca soberana (2.11.0): `mrcp-engine search <consulta...>` lista ranqueada;
+ * `mrcp-engine smart-search <consulta...> [--top N] [--pack] [--full]` abre os
+ * melhores links, raspa o texto e entrega o documento de pesquisa. Cache em
+ * arquivo .mrcp/cache/search-cache.json com TTL declarado (10 min).
+ */
+async function runSovereignSearchCli(argv, coreDistPrefix) {
+  const smart = argv[0] === "smart-search";
+  const flags = new Set(["--pack", "--full", "--json"]);
+  const topIdx = argv.indexOf("--top");
+  const topN = topIdx >= 0 ? Number(argv[topIdx + 1]) || 3 : 3;
+  const query = argv
+    .slice(1)
+    .filter(
+      (a, i, arr) => !flags.has(a) && a !== "--top" && arr[i - 1] !== "--top",
+    )
+    .join(" ")
+    .trim();
+  if (!query) {
+    console.error(
+      "❌ Uso: npx mrcp-engine search <consulta> | smart-search <consulta> [--top N] [--pack]",
+    );
+    process.exit(1);
+  }
+  const cacheDir = join(process.cwd(), ".mrcp", "cache");
+  const cacheFile = join(cacheDir, "search-cache.json");
+  const cacheKey = `${smart ? "smart" : "web"}:${query.toLowerCase()}:${smart ? topN : ""}`;
+  const ttlMs = 10 * 60 * 1000;
+  let cacheStore = {};
+  try {
+    cacheStore = JSON.parse(readFileSync(cacheFile, "utf-8"));
+  } catch {}
+  const hit = cacheStore[cacheKey];
+  if (hit && Date.now() - hit.storedAt <= ttlMs) {
+    const doc = {
+      ...hit.value,
+      cache: { cacheHit: true, ageMs: Date.now() - hit.storedAt, ttlMs },
+    };
+    if (smart && argv.includes("--pack")) {
+      await writePackAndPrintDigest(
+        "mrcp_web_smart_search",
+        doc,
+        argv,
+        `${coreDistPrefix}/reports/pack-writer.js`,
+      );
+    } else {
+      process.stdout.write(`${JSON.stringify(doc, null, 2)}\n`);
+    }
+    process.exit(0);
+  }
+  try {
+    const mod = await import(`${coreDistPrefix}/web/sovereign-search.js`);
+    const doc = smart
+      ? await mod.sovereignSmartSearch(query, { topN, cacheTtlMs: 0 })
+      : await mod.sovereignWebSearch(query, { cacheTtlMs: 0 });
+    doc.cache = { cacheHit: false, ageMs: 0, ttlMs };
+    try {
+      mkdirSync(cacheDir, { recursive: true });
+      cacheStore[cacheKey] = { storedAt: Date.now(), value: doc };
+      writeFileSync(cacheFile, JSON.stringify(cacheStore), "utf-8");
+    } catch {}
+    if (smart && argv.includes("--pack")) {
+      await writePackAndPrintDigest(
+        "mrcp_web_smart_search",
+        doc,
+        argv,
+        `${coreDistPrefix}/reports/pack-writer.js`,
+      );
+    } else {
+      process.stdout.write(`${JSON.stringify(doc, null, 2)}\n`);
+    }
+    process.exit(0);
+  } catch (err) {
+    const structured =
+      err && err.code === "SEARCH_SOURCES_UNAVAILABLE"
+        ? { error_code: err.code, message: err.message, sources: err.sources }
+        : {
+            error_code: "SEARCH_UNEXPECTED_ERROR",
+            message: err?.message ?? String(err),
+          };
+    console.error(JSON.stringify(structured, null, 2));
+    process.exit(1);
+  }
+}
+
+// Busca soberana (2.11.0)
+if (args[0] === "search" || args[0] === "smart-search") {
+  await runSovereignSearchCli(args, "../packages/core/dist");
+}
+
 // 0. Modo Autônomo (Tríade Tech Lead & Gatekeeper AST)
-if (args[0] === "auto" || args[0] === "autonomous") {
+else if (args[0] === "auto" || args[0] === "autonomous") {
   const autoScriptPath = resolve(__dirname, "mrcp-autonomous.ts");
   const { spawn } = await import("child_process");
 

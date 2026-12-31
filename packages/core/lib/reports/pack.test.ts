@@ -170,3 +170,57 @@ describe("MRCP Pack", () => {
     }
   });
 });
+
+describe("MRCP Pack 2.11.0 — snapshotHash estável e cockpitTabs", () => {
+  it("mesmo documento com timestamp/duração diferentes gera o mesmo snapshotHash", () => {
+    const base = {
+      summary: { healthScore: 72 },
+      godModules: [{ file: "a.ts" }],
+      timestamp: "2026-12-30T22:05:02.000Z",
+      totalDurationMs: 1876,
+    };
+    const later = {
+      ...base,
+      timestamp: "2026-12-31T10:00:00.000Z",
+      totalDurationMs: 9999,
+    };
+    const a = buildMrcpPack("mrcp_run_full_repository_suite", base);
+    const b = buildMrcpPack("mrcp_run_full_repository_suite", later);
+    expect(a.manifest.snapshotHash).toBe(b.manifest.snapshotHash);
+    // As seções voláteis continuam no pack e no índice.
+    expect(a.manifest.sections.map((s) => s.id)).toContain("timestamp");
+    // Documento diferente de verdade muda o hash.
+    const changed = buildMrcpPack("mrcp_run_full_repository_suite", {
+      ...base,
+      godModules: [{ file: "b.ts" }],
+    });
+    expect(changed.manifest.snapshotHash).not.toBe(a.manifest.snapshotHash);
+  });
+
+  it("cockpitTabs liga abas às seções com contagens somadas", () => {
+    const pack = buildMrcpPack("mrcp_run_full_repository_suite", {
+      summary: { healthScore: 72 },
+      files: [{ path: "a.ts" }, { path: "b.ts" }],
+      godModules: [{ file: "a.ts" }],
+      securityIssues: [],
+      envIssues: [{ name: "X" }, { name: "Y" }],
+      testGaps: [{ functionName: "f" }],
+      deadCodeItems: [{ name: "g" }, { name: "h" }],
+      documents: [{ path: "README.md" }],
+      apiRoutes: [{ path: "/api/x" }, { path: "/api/y" }, { path: "/api/z" }],
+    });
+    const tabs = Object.fromEntries(
+      (pack.manifest.cockpitTabs ?? []).map((t) => [t.tab, t]),
+    );
+    expect(tabs["God Modules"].count).toBe(1);
+    expect(tabs["Segurança & Segredos"].count).toBe(2);
+    expect(tabs["Segurança & Segredos"].sections).toEqual([
+      "securityIssues",
+      "envIssues",
+    ]);
+    expect(tabs["Gaps & Código Morto"].count).toBe(3);
+    expect(tabs["Documentos & DQI"].count).toBe(1);
+    expect(tabs["Contratos de API"].count).toBe(3);
+    expect(tabs["Visão Geral & Hotspots"].count).toBe(2);
+  });
+});

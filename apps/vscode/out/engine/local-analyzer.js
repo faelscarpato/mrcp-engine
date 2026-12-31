@@ -200,9 +200,12 @@ async function analyzeWorkspaceLocally(workspaceRoot, maxFiles = 2000, onProgres
         : 100;
     const rawTokens = Math.round(totalRawBytes / 3.8);
     const mrcpTokens = Math.round(totalSymbols * 18 + totalFiles * 25);
+    // Sem piso/teto inventados (2.11.0): percentual = (base - entregue)/base,
+    // limitado a [0, 100], com base e método declarados no summary.
     const tokenSavingsPercent = rawTokens > 0
-        ? Math.min(98, Math.max(75, Math.round(((rawTokens - mrcpTokens) / rawTokens) * 100)))
-        : 95;
+        ? Math.min(100, Math.max(0, Math.round(((rawTokens - mrcpTokens) / rawTokens) * 100)))
+        : 0;
+    const tokenSavingsBasis = `Estimativa em tokens: base = ${rawTokens} tokens dos arquivos brutos (bytes/3.8); entregue = ${mrcpTokens} tokens estimados do resumo estruturado (símbolos*18 + arquivos*25); percentual = (base - entregue) / base. Não é economia medida em uso real.`;
     const durationMs = Date.now() - startTime;
     const fingerprint = hasher.digest("hex").substring(0, 16);
     let gitRevision = "local-dev";
@@ -271,6 +274,7 @@ async function analyzeWorkspaceLocally(workspaceRoot, maxFiles = 2000, onProgres
             estimatedTokensWithoutMrcp: rawTokens,
             estimatedTokensWithMrcp: mrcpTokens,
             tokenSavingsPercent,
+            tokenSavingsBasis,
         },
         godModules,
         duplicateModules,

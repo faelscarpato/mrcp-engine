@@ -743,22 +743,28 @@ export async function executeTool(toolName: string, args: any): Promise<any> {
 
   // Web Scraper Tools
   if (toolName === "mrcp_web_search") {
-    const { searchDuckDuckGo } =
-      await import("../packages/core/lib/web/scraper-tools.js");
+    const { sovereignWebSearch, SovereignSearchError } =
+      await import("../packages/core/lib/web/sovereign-search.js");
     try {
-      const result = await searchDuckDuckGo(args.query);
+      const result = await sovereignWebSearch(args.query, {
+        maxResults: args.maxResults,
+        cacheTtlMs: args.cacheTtlMs,
+      });
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
     } catch (err: any) {
+      // Erro estruturado: código + status por fonte, nunca texto pelado.
+      const structured =
+        err instanceof SovereignSearchError
+          ? { error_code: err.code, message: err.message, sources: err.sources }
+          : {
+              error_code: "SEARCH_UNEXPECTED_ERROR",
+              message: err?.message ?? "falha desconhecida",
+            };
       return {
         isError: true,
-        content: [
-          {
-            type: "text",
-            text: `Busca web indisponível: ${err?.message ?? "falha desconhecida"}`,
-          },
-        ],
+        content: [{ type: "text", text: JSON.stringify(structured, null, 2) }],
       };
     }
   }
@@ -780,16 +786,33 @@ export async function executeTool(toolName: string, args: any): Promise<any> {
   }
 
   if (toolName === "mrcp_web_smart_search") {
-    const { smartSearchPipeline } =
-      await import("../packages/core/lib/web/scraper-tools.js");
-    const result = await smartSearchPipeline(
-      args.query,
-      args.topN ?? 2,
-      args.minScore ?? 0,
-    );
-    return {
-      content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-    };
+    const { sovereignSmartSearch, SovereignSearchError } =
+      await import("../packages/core/lib/web/sovereign-search.js");
+    try {
+      const result = await sovereignSmartSearch(args.query, {
+        topN: args.topN ?? 3,
+        minScore: args.minScore ?? 0,
+        maxResults: args.maxResults,
+        cacheTtlMs: args.cacheTtlMs,
+      });
+      return {
+        content: [
+          { type: "text", text: await packAwareText(toolName, args, result) },
+        ],
+      };
+    } catch (err: any) {
+      const structured =
+        err instanceof SovereignSearchError
+          ? { error_code: err.code, message: err.message, sources: err.sources }
+          : {
+              error_code: "SEARCH_UNEXPECTED_ERROR",
+              message: err?.message ?? "falha desconhecida",
+            };
+      return {
+        isError: true,
+        content: [{ type: "text", text: JSON.stringify(structured, null, 2) }],
+      };
+    }
   }
 
   if (toolName === "mrcp_clone_page") {

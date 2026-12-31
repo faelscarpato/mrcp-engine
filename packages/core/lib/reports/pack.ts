@@ -28,7 +28,50 @@ export const PACK_HEAVY_TOOLS = [
   "mrcp_document_analyzer",
   "mrcp_clone_page",
   "mrcp_context_pruning_pack",
+  // 2.11.0: o documento de pesquisa da busca soberana também fatia em pack.
+  "mrcp_web_smart_search",
 ] as const;
+
+/**
+ * Seções voláteis (2.11.0): mudam a cada chamada sem o documento mudar.
+ * Ficam fora do snapshotHash para o mesmo documento gerar o mesmo hash
+ * entre chamadas — antes timestamp/duração entravam no cálculo e o hash
+ * não provava "mesmo documento". As seções continuam no pack e no índice.
+ */
+export const PACK_VOLATILE_SECTION_IDS = new Set([
+  "timestamp",
+  "totalDurationMs",
+  "generatedAt",
+  "durationMs",
+  "elapsedMs",
+  "cache",
+]);
+
+/**
+ * Mapa aba do cockpit VS Code -> seções do pack (2.11.0). A aba é a
+ * vitrine agrupada; a seção é o arquivo. Contagens somam os itens das
+ * seções ligadas, batendo com os números das abas.
+ */
+export const COCKPIT_TAB_SECTIONS: Array<{
+  tab: string;
+  sectionIds: string[];
+}> = [
+  {
+    tab: "Visão Geral & Hotspots",
+    sectionIds: ["summary", "executiveSummary", "files"],
+  },
+  { tab: "God Modules", sectionIds: ["godModules"] },
+  { tab: "Segurança & Segredos", sectionIds: ["securityIssues", "envIssues"] },
+  { tab: "Gaps & Código Morto", sectionIds: ["testGaps", "deadCodeItems"] },
+  { tab: "Documentos & DQI", sectionIds: ["documents"] },
+  { tab: "Contratos de API", sectionIds: ["apiRoutes"] },
+];
+
+export interface CockpitTabIndex {
+  tab: string;
+  sections: string[];
+  count: number;
+}
 
 export type PackOutputFormat = "digest" | "full" | "section";
 
@@ -54,6 +97,8 @@ export interface PackManifest {
   topFindings: unknown[];
   limitations: string[];
   sections: PackSectionIndex[];
+  /** 2.11.0: abas do cockpit ligadas às seções, com contagem somada. */
+  cockpitTabs?: CockpitTabIndex[];
 }
 
 export interface MrcpPack {
@@ -236,12 +281,31 @@ export function buildMrcpPack(
     tool,
     engineVersion: options.engineVersion ?? getEngineVersion(),
     generatedAt: options.generatedAt ?? new Date().toISOString(),
-    snapshotHash: packHash(index.map((s) => [s.id, s.hash])),
+    snapshotHash: packHash(
+      index
+        .filter((s) => !PACK_VOLATILE_SECTION_IDS.has(s.id))
+        .map((s) => [s.id, s.hash]),
+    ),
     fullSizeBytes: Buffer.byteLength(JSON.stringify(document), "utf8"),
     executive: extractExecutive(document),
     topFindings: extractTopFindings(document),
     limitations: extractLimitations(document),
     sections: index,
+    cockpitTabs: COCKPIT_TAB_SECTIONS.map(({ tab, sectionIds }) => {
+      const present = sectionIds.filter((id) => index.some((s) => s.id === id));
+      return {
+        tab,
+        sections: present,
+        // Visão Geral não soma executivo: a contagem dela é a de arquivos.
+        count:
+          tab === "Visão Geral & Hotspots"
+            ? (index.find((s) => s.id === "files")?.items ?? 0)
+            : present.reduce(
+                (sum, id) => sum + (index.find((s) => s.id === id)?.items ?? 0),
+                0,
+              ),
+      };
+    }).filter((entry) => entry.sections.length > 0),
   };
 
   // Teto duro do manifest: corta achados e depois chaves do executivo,

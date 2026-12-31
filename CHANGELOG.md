@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-30
+
+### Added
+
+- Sovereign web search: `mrcp_web_search` and `mrcp_web_smart_search` no longer depend on a standard search engine or any API key. Discovery runs in parallel over independent indexes (Mwmbl + Marginalia), ranks candidates deterministically by query-word match with visible score decomposition, opens the best links, scrapes clean text (not code), re-ranks by full-text BM25 and returns a structured research document with excerpts, per-source failures, provenance, cache TTL and MRCP Pack `outputFormat digest|full|section`. If both discovery sources fail, the error is structured with per-source status — never an empty list pretending success. CLI: `mrcp-engine search <query>` and `smart-search <query> [--top N] [--pack]`, with file cache in `.mrcp/cache/`.
+- MRCP Pack manifest gains `cockpitTabs`, mapping each VS Code cockpit tab to its pack sections with summed counts; `snapshotHash` now excludes volatile sections (timestamp, duration, cache), so the same document produces the same hash across calls.
+- Context pruning respects the requested token budget: deterministic priority cutting, declared estimate method (`ceil(chars / 3.8)`), omitted/truncated files declared, `budgetRespected` proof field.
+- MCP protocol negotiation accepts current protocol versions (2025-06-18, 2025-03-26, 2024-11-05) and declares the negotiated one; `notifications/initialized` answers HTTP 202; server `instructions` rewritten in descriptive tone. All 28 tools carry `annotations` (readOnly/destructive/idempotent/openWorld) and `outputSchema`, with `structuredContent` returned when the result is a JSON object.
+- Metrics declare basis, unit and method: token-savings estimates are capped by their declared base with no invented floors/defaults, percentages carry their denominator, and the dependency resolver's recommended safe version never crosses a major silently (`recommendedSafeVersionBasis`, `isMajorUpgrade`).
+- Finer semantics: impact counters coherent with the delivered list, `functionsModified` only with declaration evidence in the diff hunk header, dead-code never recommends `--auto` with zero dead symbols, scrape truncation declared (`truncated`, limit, original size), architecture with zero recognition markers is declared `INDETERMINATE` instead of an asserted label, and page clone detects empty SPA shells (`spaShellDetected` with evidence and limitation).
+- Version aligned to 2.11.0 across npm package, core, CLI, API, VS Code extension and Chrome extension.
+
 ## [2.10.0] - 2026-12-30
 
 ### Added

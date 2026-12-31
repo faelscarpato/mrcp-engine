@@ -30,6 +30,9 @@ export interface ArchitectureDriftResult {
   violations: ArchitectureViolation[];
   complianceStatus?: "scored" | "indeterminate";
   recognitionMarkers?: string[];
+  /** 2.11.0: tipo pedido/declarado vs. tipo reconhecido por evidência. */
+  declaredArchitectureType?: string;
+  recognitionStatus?: "recognized" | "indeterminate";
   message?: string;
 }
 
@@ -128,7 +131,15 @@ export async function detectArchitectureDrift(
 
   return {
     repoUrl,
-    architectureType,
+    // Zero marcadores: rótulo indeterminado declarado, nunca afirmado.
+    // Se o chamador declarou o tipo explicitamente, ele é preservado como
+    // declaração dele (declaredArchitectureType), não como reconhecimento.
+    architectureType:
+      indeterminate && options.architectureType === undefined
+        ? "INDETERMINATE"
+        : architectureType,
+    declaredArchitectureType: architectureType,
+    recognitionStatus: indeterminate ? "indeterminate" : "recognized",
     complianceScore,
     cyclicDependenciesFound: cyclicCount,
     violations,

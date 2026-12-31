@@ -33,7 +33,31 @@ export interface VscodePackManifest {
   topFindings: unknown[];
   limitations: string[];
   sections: VscodePackSectionIndex[];
+  /** 2.11.0: abas do cockpit ligadas às seções, com contagem somada. */
+  cockpitTabs?: Array<{ tab: string; sections: string[]; count: number }>;
 }
+
+/** 2.11.0: seções voláteis fora do snapshotHash (mesmo documento, mesmo hash). */
+const PACK_VOLATILE_SECTION_IDS = new Set([
+  "timestamp",
+  "totalDurationMs",
+  "generatedAt",
+  "durationMs",
+  "elapsedMs",
+  "cache",
+]);
+
+const COCKPIT_TAB_SECTIONS: Array<{ tab: string; sectionIds: string[] }> = [
+  {
+    tab: "Visão Geral & Hotspots",
+    sectionIds: ["summary", "executiveSummary", "files"],
+  },
+  { tab: "God Modules", sectionIds: ["godModules"] },
+  { tab: "Segurança & Segredos", sectionIds: ["securityIssues", "envIssues"] },
+  { tab: "Gaps & Código Morto", sectionIds: ["testGaps", "deadCodeItems"] },
+  { tab: "Documentos & DQI", sectionIds: ["documents"] },
+  { tab: "Contratos de API", sectionIds: ["apiRoutes"] },
+];
 
 function canonicalStringify(value: unknown): string {
   if (value === null || typeof value !== "object") {
@@ -151,7 +175,11 @@ export function writeVscodePack(
     tool,
     engineVersion,
     generatedAt: new Date().toISOString(),
-    snapshotHash: packHash(index.map((s) => [s.id, s.hash])),
+    snapshotHash: packHash(
+      index
+        .filter((s) => !PACK_VOLATILE_SECTION_IDS.has(s.id))
+        .map((s) => [s.id, s.hash]),
+    ),
     fullSizeBytes: Buffer.byteLength(JSON.stringify(result), "utf8"),
     executive: shallowScalars(summary, 24),
     topFindings: [
@@ -174,6 +202,20 @@ export function writeVscodePack(
     ],
     limitations: [],
     sections: index,
+    cockpitTabs: COCKPIT_TAB_SECTIONS.map(({ tab, sectionIds }) => {
+      const present = sectionIds.filter((id) => index.some((s) => s.id === id));
+      return {
+        tab,
+        sections: present,
+        count:
+          tab === "Visão Geral & Hotspots"
+            ? (index.find((s) => s.id === "files")?.items ?? 0)
+            : present.reduce(
+                (sum, id) => sum + (index.find((s) => s.id === id)?.items ?? 0),
+                0,
+              ),
+      };
+    }).filter((entry) => entry.sections.length > 0),
   };
 
   const maxBytes = 7500;

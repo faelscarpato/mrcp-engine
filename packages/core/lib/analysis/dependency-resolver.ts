@@ -28,6 +28,9 @@ export interface DependencyResolverResult {
   breakingChangeDetails: string[];
   conflicts: DependencyConflict[];
   safeInstallCommand: string;
+  /** 2.11.0: por que esta versão é a "segura" e se ela cruza major. */
+  recommendedSafeVersionBasis?: string;
+  isMajorUpgrade?: boolean;
   isApplicable: boolean;
   message?: string;
   warnings: string[];
@@ -223,13 +226,42 @@ export async function resolveDependencyCompatibility(
     }
   }
 
-  const safeInstallCommand = `npm install ${cleanPkg}@${resolvedVersion}`;
+  // Versão "segura" (2.11.0): nunca é major novo sem declarar. Com versão
+  // atual conhecida e salto de major, a segura é a maior versão do major
+  // atual; sem versão atual, declara que não há base para garantir.
+  const currentMajor = currentInstalledVersion
+    ? parseInt(currentInstalledVersion.split(".")[0], 10)
+    : NaN;
+  const resolvedMajor = parseInt(resolvedVersion.split(".")[0], 10);
+  const isMajorUpgrade =
+    !isNaN(currentMajor) &&
+    !isNaN(resolvedMajor) &&
+    resolvedMajor > currentMajor;
+  let recommendedSafeVersion = resolvedVersion;
+  let recommendedSafeVersionBasis: string;
+  if (isMajorUpgrade) {
+    const sameMajor = allVersions.filter(
+      (v) => parseInt(v.split(".")[0], 10) === currentMajor && !v.includes("-"),
+    );
+    recommendedSafeVersion =
+      sameMajor.length > 0
+        ? sameMajor[sameMajor.length - 1]
+        : currentInstalledVersion!;
+    recommendedSafeVersionBasis = `Salto de major detectado (${currentInstalledVersion} -> ${resolvedVersion}): a versão segura recomendada é a maior do major atual (${recommendedSafeVersion}). Instalar ${resolvedVersion} é upgrade de major e pode quebrar APIs.`;
+  } else if (currentInstalledVersion) {
+    recommendedSafeVersionBasis = `Mesmo major da versão atual (${currentInstalledVersion} -> ${resolvedVersion}); sem salto de major detectado. Compatibilidade de peer dependencies conferida em conflicts.`;
+  } else {
+    recommendedSafeVersionBasis = `Sem versão atual conhecida no manifesto: ${resolvedVersion} é a versão resolvida no registry, sem garantia de compatibilidade com o projeto.`;
+  }
+  const safeInstallCommand = `npm install ${cleanPkg}@${recommendedSafeVersion}`;
 
   return {
     packageName: cleanPkg,
     targetVersion,
     resolvedVersion,
-    recommendedSafeVersion: resolvedVersion,
+    recommendedSafeVersion,
+    recommendedSafeVersionBasis,
+    isMajorUpgrade,
     latestVersion: latestTag,
     currentInstalledVersion,
     isDeprecated,

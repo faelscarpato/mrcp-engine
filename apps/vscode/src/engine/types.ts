@@ -180,6 +180,7 @@ export interface MrcpSuiteResult {
     estimatedTokensWithoutMrcp: number;
     estimatedTokensWithMrcp: number;
     tokenSavingsPercent: number;
+    tokenSavingsBasis?: string;
   };
   godModules: MrcpGodModuleItem[];
   duplicateModules: MrcpDuplicateModule[];

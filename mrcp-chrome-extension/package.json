@@ -1,6 +1,6 @@
 {
   "name": "mrcp-chrome-extension",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "MRCP Engine — Code Intelligence & AI Context Cockpit for Google Chrome (Manifest V3)",
   "type": "module",
   "scripts": {

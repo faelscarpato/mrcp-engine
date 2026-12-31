@@ -21,6 +21,24 @@ import path from "path";
  * "SEARCH_BLOCKED" (grep confirmou que nada no repo dependia dele, mas ele é
  * de graça para consumidores externos).
  */
+/**
+ * Busca soberana (2.11.0): fontes de descoberta caídas viram 502 estruturado
+ * com status por fonte — nunca 500 pelado nem lista vazia fingindo sucesso.
+ */
+function sovereignSearchErrorResponse(res: any, err: unknown) {
+  const e = err as { code?: string; message?: string; sources?: unknown };
+  if (e && e.code === "SEARCH_SOURCES_UNAVAILABLE") {
+    return res.status(502).json({
+      status: "error",
+      error_code: e.code,
+      retryable: true,
+      message: e.message,
+      sources: e.sources,
+    });
+  }
+  return webToolErrorResponse(res, err);
+}
+
 function webToolErrorResponse(res: any, err: unknown) {
   if (err instanceof WebToolError) {
     const antiBot =
@@ -408,14 +426,18 @@ export const routeHandlers: Record<
         .status(400)
         .json({ status: "error", error_code: "MISSING_QUERY" });
     try {
-      const { searchDuckDuckGo } =
-        await import("../packages/core/lib/web/scraper-tools.js");
-      const result = await searchDuckDuckGo(query);
+      const { sovereignWebSearch } =
+        await import("../packages/core/lib/web/sovereign-search.js");
+      const result = await sovereignWebSearch(String(query), {
+        maxResults: req.query.maxResults
+          ? Number(req.query.maxResults)
+          : undefined,
+      });
       return res
         .status(200)
         .json({ status: "success", search_results: result });
     } catch (err: any) {
-      return webToolErrorResponse(res, err);
+      return sovereignSearchErrorResponse(res, err);
     }
   },
 
@@ -449,17 +471,51 @@ export const routeHandlers: Record<
         .status(400)
         .json({ status: "error", error_code: "MISSING_QUERY" });
     try {
-      const { smartSearchPipeline } =
-        await import("../packages/core/lib/web/scraper-tools.js");
-      const result = await smartSearchPipeline(
-        query,
-        Number(req.query.topN || 2),
-      );
+      const { sovereignSmartSearch } =
+        await import("../packages/core/lib/web/sovereign-search.js");
+      const result = await sovereignSmartSearch(String(query), {
+        topN: Number(req.query.topN || 3),
+        minScore: req.query.minScore ? Number(req.query.minScore) : undefined,
+        maxResults: req.query.maxResults
+          ? Number(req.query.maxResults)
+          : undefined,
+      });
+      // outputFormat digest|full|section (MRCP Pack) via query, como nas
+      // demais ferramentas pesadas; ausente mantém o documento completo.
+      const outputFormat = req.query.outputFormat || req.body?.outputFormat;
+      if (outputFormat) {
+        const { applyPackOutputFormat } =
+          await import("../packages/core/lib/reports/pack.js");
+        const sectionsRaw = req.query.sections || req.body?.sections;
+        const sections = Array.isArray(sectionsRaw)
+          ? sectionsRaw
+          : typeof sectionsRaw === "string"
+            ? sectionsRaw
+                .split(",")
+                .map((x: string) => x.trim())
+                .filter(Boolean)
+            : undefined;
+        try {
+          const packed = applyPackOutputFormat(
+            "mrcp_web_smart_search",
+            result,
+            outputFormat,
+            sections,
+          );
+          return res.status(200).json(packed as Record<string, unknown>);
+        } catch (packErr: any) {
+          return res.status(400).json({
+            status: "error",
+            error_code: "INVALID_OUTPUT_FORMAT",
+            message: packErr?.message ?? "outputFormat inválido",
+          });
+        }
+      }
       return res
         .status(200)
         .json({ status: "success", smart_search_results: result });
     } catch (err: any) {
-      return webToolErrorResponse(res, err);
+      return sovereignSearchErrorResponse(res, err);
     }
   },
 

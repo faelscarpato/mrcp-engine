@@ -1,6 +1,6 @@
 {
   "name": "@mrcp/cli",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "type": "module",
   "main": "./dist/orchestrator/index.js",
   "types": "./dist/orchestrator/index.d.ts",

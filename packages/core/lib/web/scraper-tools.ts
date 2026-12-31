@@ -61,6 +61,10 @@ export interface ScrapedPage {
   headings: string[];
   wordCount: number;
   text: string;
+  /** 2.11.0: truncamento declarado, nunca corte silencioso. */
+  truncated?: boolean;
+  textLimitChars?: number;
+  originalTextChars?: number;
 }
 
 export interface RankedResult extends SearchResult {
@@ -353,6 +357,9 @@ export async function scrapeUrl(url: string): Promise<ScrapedPage> {
     headings: headings.slice(0, 10), // Limitado aos 10 principais
     wordCount: cleanText.split(" ").length,
     text: cleanText.substring(0, 12000), // Hard-limit de 12k caracteres
+    truncated: cleanText.length > 12000,
+    textLimitChars: 12000,
+    originalTextChars: cleanText.length,
   };
 }
 

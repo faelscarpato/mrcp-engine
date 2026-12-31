@@ -67,6 +67,55 @@ export interface ClonedPageData {
   estimatedTokensWithoutMrcp: number;
   estimatedTokensWithMrcp: number;
   tokenSavingsPercent: number;
+  /** 2.11.0: base, unidade e método do percentual de economia. */
+  tokenSavingsBasis?: string;
+  /** 2.11.0: casca de SPA vazia detectada no HTML estático, com evidências. */
+  spaShellDetected?: boolean;
+  spaShellEvidence?: {
+    bodyTextChars: number;
+    visibleSections: number;
+    links: number;
+    images: number;
+    emptyRootElement: string | null;
+    scriptBundles: number;
+  };
+  limitations?: string[];
+}
+
+/**
+ * Detecção determinística de casca de SPA (2.11.0): HTML estático com pouco
+ * texto, sem seções/links/imagens, root vazio e bundles JS. Sem modo
+ * renderizado nesta versão — a limitação é declarada, não disfarçada.
+ */
+export function detectSpaShell(input: {
+  html: string;
+  bodyText: string;
+  visibleSections: number;
+  links: number;
+  images: number;
+  externalScripts: string[];
+}): {
+  detected: boolean;
+  evidence: NonNullable<ClonedPageData["spaShellEvidence"]>;
+} {
+  const rootMatch = input.html.match(
+    /<div[^>]+id=["'](root|app|__next|__nuxt)["'][^>]*>\s*<\/div>/i,
+  );
+  const evidence = {
+    bodyTextChars: input.bodyText.trim().length,
+    visibleSections: input.visibleSections,
+    links: input.links,
+    images: input.images,
+    emptyRootElement: rootMatch ? rootMatch[1] : null,
+    scriptBundles: input.externalScripts.length,
+  };
+  const detected =
+    evidence.bodyTextChars < 300 &&
+    evidence.visibleSections === 0 &&
+    evidence.links === 0 &&
+    evidence.scriptBundles > 0 &&
+    (evidence.emptyRootElement !== null || evidence.images === 0);
+  return { detected, evidence };
 }
 
 const BROWSER_HEADERS = {
@@ -962,6 +1011,15 @@ export async function clonePage(
   // Semântica e propósito
   const pagePurpose = analyzePagePurpose(html, bodyText);
 
+  const spaShell = detectSpaShell({
+    html,
+    bodyText,
+    visibleSections: components.length,
+    links: interactivity.links.length,
+    images: images.length,
+    externalScripts,
+  });
+
   const dummyData: any = {
     url: targetUrl,
     title,
@@ -993,6 +1051,13 @@ export async function clonePage(
     allCSS,
     html,
     pagePurpose,
+    spaShellDetected: spaShell.detected,
+    spaShellEvidence: spaShell.evidence,
+    limitations: spaShell.detected
+      ? [
+          "Casca de SPA detectada: o HTML estático é só o shell (pouco texto, sem seções/links renderizados, root vazio e bundles JS). A estrutura entregue é a do shell, não a da página renderizada; modo renderizado não incluído nesta versão.",
+        ]
+      : [],
   };
 
   const aiPrompt = generateAIPrompt(dummyData, options.customSkillsRepo);
@@ -1000,12 +1065,18 @@ export async function clonePage(
   // Cálculo de ROI de Tokens do MRCP
   const rawHtmlTokens = Math.round((html.length + allCSS.length) / 3.8);
   const mrcpTokens = Math.round(aiPrompt.length / 3.8);
-  const tokenSavingsPercent = Math.max(
-    80,
-    Math.round(
-      ((rawHtmlTokens - mrcpTokens) / Math.max(1, rawHtmlTokens)) * 100,
+  // Percentual com denominador declarado e sem piso inventado (2.11.0):
+  // economia = (base - entregue) / base, limitada a [0, 100].
+  const tokenSavingsPercent = Math.min(
+    100,
+    Math.max(
+      0,
+      Math.round(
+        ((rawHtmlTokens - mrcpTokens) / Math.max(1, rawHtmlTokens)) * 100,
+      ),
     ),
   );
+  const tokenSavingsBasis = `Estimativa em tokens (chars/3.8): base = ${rawHtmlTokens} tokens do HTML+CSS bruto; entregue = ${mrcpTokens} tokens do prompt gerado; percentual = (base - entregue) / base. Não é economia medida em uso real.`;
 
   return {
     ...dummyData,
@@ -1013,5 +1084,6 @@ export async function clonePage(
     estimatedTokensWithoutMrcp: rawHtmlTokens,
     estimatedTokensWithMrcp: mrcpTokens,
     tokenSavingsPercent,
+    tokenSavingsBasis,
   };
 }

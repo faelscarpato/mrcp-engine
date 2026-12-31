@@ -15,18 +15,28 @@ import {
 } from "./formatters/struct-formatters.js";
 
 function formatTokenRoiBanner(data: any): string {
+  // Sem números inventados (2.11.0): sem base medida no resultado, o banner
+  // declara que não há estimativa em vez de exibir defaults fabricados.
   const rawTokens =
-    data.estimatedTokensWithoutMrcp ||
-    data.summary?.estimatedTokensWithoutMrcp ||
-    180000;
+    data.estimatedTokensWithoutMrcp || data.summary?.estimatedTokensWithoutMrcp;
   const mrcpTokens =
     data.estimatedTokensWithMrcp ||
     data.summary?.estimatedTokensWithMrcp ||
-    data.estimatedTotalTokens ||
-    10000;
-  const savingsPct =
-    data.tokenSavingsPercent || data.summary?.tokenSavingsPercent || 94;
-  const savedTokens = Math.max(0, rawTokens - mrcpTokens);
+    data.estimatedTotalTokens;
+  if (!rawTokens || !mrcpTokens) {
+    return [
+      `> [!NOTE]`,
+      `> 📊 **Tokens:** esta análise não trouxe estimativa de tokens com base declarada; nenhum número de economia é afirmado.`,
+      ``,
+      `---`,
+      ``,
+    ].join("\n");
+  }
+  const savingsPct = Math.min(
+    100,
+    Math.max(0, Math.round(((rawTokens - mrcpTokens) / rawTokens) * 100)),
+  );
+  const savedTokens = Math.min(rawTokens, Math.max(0, rawTokens - mrcpTokens));
   const costSaved = ((savedTokens / 1000) * 0.003).toFixed(2);
 
   return [
@@ -34,8 +44,8 @@ function formatTokenRoiBanner(data: any): string {
     `> 📊 **Comprovação de Eficiência & ROI de Tokens (MRCP Engine):**`,
     `> * **Baseline sem MRCP (Raw Tokens):** \`${rawTokens.toLocaleString()} tokens\` (se a IA tivesse que ler arquivos brutos)`,
     `> * **Tokens com MRCP (AST Determinístico):** \`${mrcpTokens.toLocaleString()} tokens\` (redução compacta de alta fidelidade)`,
-    `> * **Economia Real de Contexto:** \`~${savedTokens.toLocaleString()} tokens economizados (${savingsPct}% de redução)\``,
-    `> * **Economia Estimada por Chamada:** \`~$${costSaved} USD\` (evita estouro de contexto e custos extras)`,
+    `> * **Economia Estimada de Contexto:** \`~${savedTokens.toLocaleString()} tokens (${savingsPct}% de ${rawTokens.toLocaleString()} tokens de base; estimativa, não medição em uso real)\``,
+    `> * **Economia Estimada por Chamada:** \`~$${costSaved} USD\` (base ilustrativa: $0.003 por 1.000 tokens economizados)`,
     ``,
     `---`,
     ``,

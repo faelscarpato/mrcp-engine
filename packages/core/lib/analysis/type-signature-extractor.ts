@@ -37,6 +37,9 @@ export interface TypeSignatureExtractorResult {
   filesScanned?: number;
   scanComplete?: boolean;
   tokensSavedBasis?: string;
+  /** 2.11.0: base e unidade da estimativa, na mesma régua (chars/4). */
+  rawTokensEstimate?: number;
+  signatureTokensEstimate?: number;
 }
 
 function extractSignaturesFromSource(
@@ -383,9 +386,13 @@ export async function extractTypeSignatures(
     (acc, s) => acc + s.signatureCode.length,
     0,
   );
-  const tokensSavedEstimate = Math.max(
-    0,
-    Math.round((totalRawChars - signatureChars) / 4),
+  // Teto lógico (2.11.0): a economia estimada nunca passa do tamanho do
+  // documento base (arquivos lidos), na mesma unidade declarada.
+  const rawTokensEstimate = Math.round(totalRawChars / 4);
+  const signatureTokensEstimate = Math.round(signatureChars / 4);
+  const tokensSavedEstimate = Math.min(
+    rawTokensEstimate,
+    Math.max(0, rawTokensEstimate - signatureTokensEstimate),
   );
 
   const scanComplete = filesScannedCount >= filesFoundCount;
@@ -400,11 +407,13 @@ export async function extractTypeSignatures(
     isApplicable: true,
     totalSignaturesCount: allSignatures.length,
     tokensSavedEstimate,
+    rawTokensEstimate,
+    signatureTokensEstimate,
     signatures: allSignatures,
     warnings,
     filesFound: filesFoundCount,
     filesScanned: filesScannedCount,
     scanComplete,
-    tokensSavedBasis: `Estimativa = (chars dos ${filesScannedCount} arquivo(s) lidos - chars das ${allSignatures.length} assinaturas extraídas) / 4. Não é economia medida em uso real.`,
+    tokensSavedBasis: `Estimativa em tokens (chars/4): base = ${rawTokensEstimate} tokens dos ${filesScannedCount} arquivo(s) lidos; assinaturas = ${signatureTokensEstimate} tokens de ${allSignatures.length} assinatura(s); economia estimada = base - assinaturas, limitada à base. Não é economia medida em uso real.`,
   };
 }

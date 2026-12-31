@@ -21,6 +21,9 @@ export interface ImpactAnalysisResult {
   blastRadiusScore: number;
   modifiedFilesCount: number;
   totalDownstreamImpactedNodes: number;
+  /** 2.11.0: contadores coerentes com a lista entregue. */
+  totalImpactedNodes?: number;
+  directImpactedNodes?: number;
   impactedNodes: ImpactedNodeDetail[];
   impactedUnitTestFiles: string[];
   publicContractBreakingRisk: boolean;
@@ -118,8 +121,8 @@ export async function calculateImpactAnalysis(
   }
 
   const impactedList = Array.from(impactedMap.values());
-  const directCount = modifiedFiles.length;
-  const transitiveCount = impactedList.length - directCount;
+  const directCount = impactedList.filter((n) => n.depth === 0).length;
+  const transitiveCount = impactedList.filter((n) => n.depth > 0).length;
 
   const blastRadiusScore = Math.min(
     100,
@@ -158,8 +161,10 @@ export async function calculateImpactAnalysis(
   return {
     repoUrl,
     blastRadiusScore,
-    modifiedFilesCount: directCount,
+    modifiedFilesCount: modifiedFiles.length,
     totalDownstreamImpactedNodes: transitiveCount,
+    totalImpactedNodes: impactedList.length,
+    directImpactedNodes: directCount,
     impactedNodes: impactedList,
     impactedUnitTestFiles: Array.from(unitTestFiles),
     publicContractBreakingRisk,
